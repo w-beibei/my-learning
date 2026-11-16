@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 5 课 · Code Review 沟通：评论代码，不评论人</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Code Review 沟通：评论代码，不评论人</h1>
+<p class="meta">第 5 课 · 10–15 分钟 · 目标：给 review 反馈时对事不对人，并会用 Nit 分级、给正面反馈</p>
+
+<p class="lede">Code Review 是前端最高频的技术沟通场景，也是分歧的高发地。同样是提意见，有人一开口就让对方火大，有人能让对方心服口服地改。区别不在"意见对不对"，在<strong>怎么给</strong>。这一课讲谷歌官方那套 review 沟通规范。<a href="https://google.github.io/eng-practices/review/reviewer/comments.html">¹</a></p>
+
+<h2>一条铁律：评论代码，不评论人</h2>
+
+<p>谷歌官方把第一条写得很直白：评论要针对<strong>代码</strong>，而不是针对<strong>开发者</strong>。对比同一句意见的两种说法：</p>
+
+<pre><code>✗ "你为什么要在这里用线程？并发明显没有好处。"
+  ↑ 主语是"你"，像在质问这个人
+
+✓ "这里的并发模型增加了系统复杂度，但我没看到实际性能收益。
+   既然没有性能收益，最好改成单线程而不是多线程。"
+  ↑ 主语是"代码/事实"，在讨论问题本身</code></pre>
+
+<p>看出来没：这和第 4 课的"观察 vs 评价"是同一件事——<strong>把主语从"你"换成"代码/事实"，对方就不会觉得被攻击</strong>，才会认真考虑你的意见。</p>
+
+<h2>技巧一：不只说"错"，要解释"为什么"</h2>
+
+<p>好的评论会说明背后的原因，而不只是指出问题。谷歌的建议是：讲清楚你的<strong>意图、遵循的最佳实践、这个建议如何改善代码健康</strong>。<a href="https://google.github.io/eng-practices/review/reviewer/comments.html">¹</a></p>
+
+<pre><code>✗ "这个变量名改一下"              （只下命令，没理由）
+✓ "这个变量名 `data` 太泛，改成 `orderList` 更清晰——
+   因为下面这段循环里还有其他 `data`，读者容易混。"（有理由）</code></pre>
+
+<h2>技巧二：用前缀给评论分级</h2>
+
+<p>不是每条评论都是"必须改"。不分级，作者会以为每条都得改，反而抓不住重点。谷歌用前缀区分：<a href="https://google.github.io/eng-practices/review/reviewer/comments.html">¹</a></p>
+
+<div class="rule">
+  <span class="label">必须改</span>
+  <p>不加前缀，或明确说"这个需要改"。是真正的 bug、风险或违背规范。</p>
+</div>
+<div class="rule">
+  <span class="label">Nit</span>
+  <p>小问题：技术上该改，但影响不大（如命名可以更好）。让对方知道"有空就改，不阻塞"。</p>
+</div>
+<div class="rule">
+  <span class="label">Optional / Consider</span>
+  <p>可能是好主意，但不是严格要求。给对方自主判断空间。</p>
+</div>
+<div class="rule">
+  <span class="label">FYI</span>
+  <p>这条不用改，只是让你知道某个信息，未来可能用得上。</p>
+</div>
+
+<h2>技巧三：也给正面反馈</h2>
+
+<p>谷歌特别提醒：评审者<strong>不该只挑问题</strong>。看到写得好的地方，也评论一句、并说明"为什么好"——这能强化好习惯，也让对方更愿意接受你后面的意见。<a href="https://google.github.io/eng-practices/review/reviewer/comments.html">¹</a></p>
+
+<pre><code>✓ "这段错误处理写得好，边界情况都覆盖到了，保持这个习惯。"</code></pre>
+
+<h2>反过来：怎么接受反馈</h2>
+
+<p>如果你是被评审的人，谷歌的规矩是：<strong>评论不是对你的攻击，别进入防御。</strong>尤其当评审者说"这段看不懂，能解释下吗"——正确的做法不是只在评审工具里回文字解释，而是：</p>
+
+<div class="callout">
+  <p><strong>要么把代码重写得更清晰，要么加注释。</strong>只在评审工具里解释，对未来读代码的人毫无帮助。记住：修复代码是<em>作者</em>的责任，不是评审者的责任。</p>
+</div>
+
+<h2>练习：先判断，再点</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 1</p>
+  <p class="quiz-prompt">下面哪条 review 评论是"对事不对人"的？</p>
+  <ol class="quiz-options">
+    <li><button type="button">你为什么要在这里用线程？并发没好处</button></li>
+    <li><button type="button">这个并发模型增加了复杂度，但没有性能收益，建议改单线程</button></li>
+    <li><button type="button">你写得太啰嗦了</button></li>
+    <li><button type="button">你这样写能过编译吗</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>对事不对人 = 主语是"代码/事实"而非"你"，在讨论问题本身而不是质问人。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 2</p>
+  <p class="quiz-prompt">一个"影响不大、但技术上建议改"的小问题（如变量命名），该用哪个前缀？</p>
+  <ol class="quiz-options">
+    <li><button type="button">必须改</button></li>
+    <li><button type="button">Nit</button></li>
+    <li><button type="button">FYI</button></li>
+    <li><button type="button">不用管</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>Nit = 小问题，技术上该改但影响不大；FYI 是"这条不用改，只让你知道"；必须改是真正的 bug/风险。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 3</p>
+  <p class="quiz-prompt">评审者说"这段代码看不懂，能解释下吗"，正确的做法是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">在评审工具里回文字解释一遍</button></li>
+    <li><button type="button">把代码重写得更清晰，或加注释</button></li>
+    <li><button type="button">回复"你不懂这个业务"</button></li>
+    <li><button type="button">忽略这条评论</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>只在评审工具里解释，对未来读代码的人没帮助；正确做法是重写得更清晰或加注释，让代码自己说话。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 4</p>
+  <p class="quiz-prompt">谷歌规范建议评审者除了挑问题，还应该？</p>
+  <ol class="quiz-options">
+    <li><button type="button">只挑问题，别浪费时间</button></li>
+    <li><button type="button">看到写得好的地方也评论，并说明为什么好</button></li>
+    <li><button type="button">保持沉默，有问题再说</button></li>
+    <li><button type="button">把所有评论都写成必须改</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>正面反馈能强化好习惯，也让对方更愿意接受后续意见；只挑问题会显得像找茬。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>评论代码，不评论人。</strong>主语用"代码/事实"不用"你"；不只说"错"要解释"为什么"；用 Nit/Optional/FYI 分级；看到好的也夸一句。反过来被评审时，评论不是攻击，别防御，被说"看不懂"就重写或加注释。</p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>翻出你最近写过、或收到过的一条 review 评论，用这套规范重写：</p>
+<ol>
+  <li>主语是不是"代码/事实"，而不是"你"？</li>
+  <li>有没有解释"为什么"，而不只是"改一下"？</li>
+  <li>该不该加 Nit/Optional/FYI 前缀分级？</li>
+</ol>
+<p>写完贴给这个工作区的 agent，我帮你看这条评论会不会让对方进入防御。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://google.github.io/eng-practices/review/reviewer/comments.html">¹ Google Engineering Practices: How to write code review comments</a>——对事不对人、解释为什么、Nit 分级、正面反馈。</li>
+  <li><a href="https://github.com/JuwanXu/eng-practices-cn">谷歌工程实践（中文版）</a>——官方文档的中文对照。</li>
+  <li><a href="https://abseil.io/resources/swe-book/html/ch09.html">Software Engineering at Google · Ch9 Code Review</a>——理解评审的沟通目的：降低风险，而非找茬。</li>
+  <li>速查表：<a href="../reference/communication-cheatsheet.html#code-review">沟通速查 · Code Review</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 6 课预告：向上汇报的结构——用"结论 + 进度/风险/诉求"让领导快速做决策。</li>
+  <li>复习：本节速查表 <a href="../reference/communication-cheatsheet.html">communication-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把你手头一条真实的 review 评论发我，我帮你按"对事不对人 + 解释为什么 + Nit 分级"重写。也可以让我出更多"对人 vs 对事"的识别题。</p>
+</div>
+
+<footer>前端工作沟通表达 · 第 5 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

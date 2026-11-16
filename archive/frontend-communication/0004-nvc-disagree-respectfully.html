@@ -1,0 +1,170 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 4 课 · 说清反对，不伤关系（非暴力沟通四要素）</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>表达不同意见：把"你这不行"说成"可讨论的意见"</h1>
+<p class="meta">第 4 课 · 10–15 分钟 · 目标：用"观察·感受·需要·请求"说清反对，不让对方一听就防御</p>
+
+<p class="lede">你肯定遇到过：不同意对方的方案或代码，一张口就成了"你这不行"，对方立刻进入防御，讨论变成互怼。分歧不可怕，可怕的是<strong>你一开口，对方就不再听内容、只想反驳你的态度</strong>。这一课用四句话，把"反对"说成对方愿意听的意见。</p>
+
+<h2>先看一次"一开口就谈崩"</h2>
+
+<pre><code>你（Code Review）："你这样写太乱了，以后根本没法维护。"
+对方："哪里乱了？你行你上。"</code></pre>
+
+<p>问题不在"你反对"，而在<strong>你说的是评价，不是事实</strong>。"太乱""没法维护"是标签，对方听到的是"你在否定我这个人"，于是本能地反驳你，而不是考虑你的具体理由。</p>
+
+<h2>为什么会谈崩：评价触发防御</h2>
+
+<p>非暴力沟通（NVC，马歇尔·卢森堡）的出发点很明确：当你用<strong>评价/标签</strong>（乱、烂、不负责任、总是）开头，对方会觉得自己被指责，沟通就变成了自我防卫。<a href="https://baike.baidu.com/item/%E9%9D%9E%E6%9A%B4%E5%8A%9B%E6%B2%9F%E9%80%9A%E5%9B%9B%E6%AD%A5%E6%B3%95/68329176">¹</a></p>
+
+<p>反过来，如果你只说<strong>可核实的事实</strong>，对方无法反驳事实，只能就事论事。</p>
+
+<h2>解药：NVC 四要素</h2>
+
+<div class="rule">
+  <span class="label">观察 Observation</span>
+  <p>只说<strong>可核实的事实</strong>，不贴标签。例："这个函数有 200 行，数据请求和 UI 渲染混在一起。"</p>
+</div>
+<div class="rule">
+  <span class="label">感受 Feeling</span>
+  <p>说出这件事<strong>对你的影响/担忧</strong>，不指责。例："我担心之后加功能很容易踩坑。"</p>
+</div>
+<div class="rule">
+  <span class="label">需要 Need</span>
+  <p>说出背后的<strong>需求/标准</strong>。例："我需要这段代码容易维护、新人也看得懂。"</p>
+</div>
+<div class="rule">
+  <span class="label">请求 Request</span>
+  <p>提出<strong>具体、可商量</strong>的请求。例："能不能把它拆成数据层和展示层两个文件？"</p>
+</div>
+
+<p>套进一个模板：</p>
+
+<div class="callout">
+  <p><strong>"当我看到____（观察），我担心____（感受），因为我需要____（需要），能不能____（请求）？"</strong></p>
+</div>
+
+<p>回到开头那个场景，正确说法是：</p>
+
+<pre><code>"我看到这个组件有 300 行，数据请求和 UI 渲染混在一起（观察），
+我担心后面加功能容易踩坑（感受），
+我需要它容易维护、新人也看得懂（需要），
+能不能拆成数据层和展示层两个文件？（请求）"</code></pre>
+
+<p>同样在反对，但对方听到的是"具体事实 + 你的担心 + 一个建议"，没法反驳事实，只能跟你讨论"拆不拆、怎么拆"。</p>
+
+<h2>两个最关键的区分（胜负手）</h2>
+
+<div class="rule">
+  <span class="label">观察 ≠ 评价</span>
+  <p><strong>评价贴标签，观察说事实。</strong>把"总是""从来不""太烂"换成具体的数字和行为。</p>
+  <pre><code>✗ "你从来不写注释"          （评价：绝对化标签）
+✓ "这个模块有 3 个函数没有注释"（观察：可核实的事实）</code></pre>
+</div>
+
+<div class="rule">
+  <span class="label">请求 ≠ 命令</span>
+  <p><strong>请求留选择空间，命令剥夺空间。</strong>加上"能不能""你确认下时间"，给对方协商余地。</p>
+  <pre><code>✗ "你必须今天改完"            （命令）
+✓ "能不能周五前拆完？你确认下时间"（请求）</code></pre>
+</div>
+
+<div class="callout">
+  <p><strong>技术场景的"感受"，落到"我担心 X"就行。</strong>不用纠结"我生气/失望"这种情绪词——技术讨论里，"我担心可维护性/进度/风险"既诚实又不别扭，本质同样是"说出影响，而不是指责"。</p>
+</div>
+
+<h2>练习：先判断，再点</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 1</p>
+  <p class="quiz-prompt">下面哪句是"观察"（事实），而不是"评价"（标签）？</p>
+  <ol class="quiz-options">
+    <li><button type="button">你这段代码写得太烂了</button></li>
+    <li><button type="button">这个函数有 200 行，嵌套了 4 层</button></li>
+    <li><button type="button">你从来不写注释</button></li>
+    <li><button type="button">你就是不负责任</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>观察 = 可核实的事实（数字、行为）。"太烂""从来不""不负责任"都是贴标签的评价。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 2</p>
+  <p class="quiz-prompt">下面哪句是"请求"（留选择空间），而不是"命令"？</p>
+  <ol class="quiz-options">
+    <li><button type="button">你必须今天改完</button></li>
+    <li><button type="button">能不能周五前拆成两个函数？你确认下时间</button></li>
+    <li><button type="button">现在就给我改</button></li>
+    <li><button type="button">不拆就别提交</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>请求带"能不能""你确认下时间"等协商语气；"必须""现在就""否则"都是命令或威胁。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 3</p>
+  <p class="quiz-prompt">NVC 四要素的正确顺序是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">感受→观察→请求→需要</button></li>
+    <li><button type="button">观察→感受→需要→请求</button></li>
+    <li><button type="button">请求→需要→观察→感受</button></li>
+    <li><button type="button">观察→需要→请求→感受</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>顺序是 观察→感受→需要→请求：先说事实，再说影响，再说需求，最后给请求。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">应用 4</p>
+  <p class="quiz-prompt">你想表达"对方方案风险太大、不赞成"，用"观察"开头的第一句该是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">你的方案太冒险了</button></li>
+    <li><button type="button">这个方案依赖第三方接口，且没有降级方案</button></li>
+    <li><button type="button">我坚决反对</button></li>
+    <li><button type="button">你根本不懂业务</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>"依赖第三方接口、没有降级方案"是可核实的事实（观察）；"太冒险"是评价，"坚决反对"是立场，"不懂业务"是人身攻击。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>先摆事实，再说影响，后给请求。</strong>反对时把"你这不行"换成"我看到____，我担心____，我需要____，能不能____"。观察说事实不贴标签，请求留余地不下命令，对方才会跟你讨论问题本身，而不是跟你吵架。</p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>回想一次你表达不同意见却谈崩的经历，用四要素重写：</p>
+<ol>
+  <li><strong>观察</strong>：对方当时的哪个具体行为/事实让你反对？</li>
+  <li><strong>感受</strong>：你担心什么（可维护性/进度/风险）？</li>
+  <li><strong>需要</strong>：你真正要的是什么标准？</li>
+  <li><strong>请求</strong>：希望对方具体做什么？</li>
+</ol>
+<p>写完贴给这个工作区的 agent，我帮你看"观察"是不是真的只说了事实、"请求"是不是留了余地。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://baike.baidu.com/item/%E9%9D%9E%E6%9A%B4%E5%8A%9B%E6%B2%9F%E9%80%9A%E5%9B%9B%E6%AD%A5%E6%B3%95/68329176">¹ 非暴力沟通四步法 - 百度百科</a>——观察、感受、需要、请求的定义与"观察 vs 评判""请求 vs 命令"。</li>
+  <li>原著：《非暴力沟通》（马歇尔·卢森堡）——NVC 的完整体系与四个要素的出处。</li>
+  <li>速查表：<a href="../reference/communication-cheatsheet.html#nvc">沟通速查 · 表达不同意见</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 5 课预告：Code Review 的沟通规范——谷歌官方"如何给出/接受 review 反馈"，把 NVC 落到代码评审里。</li>
+  <li>复习：本节速查表 <a href="../reference/communication-cheatsheet.html">communication-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把你上次"反对却没谈拢"的原话发我，我帮你改写成 NVC 四要素。也可以让我出更多"观察 vs 评价"的识别题。</p>
+</div>
+
+<footer>前端工作沟通表达 · 第 4 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

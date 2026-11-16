@@ -1,0 +1,215 @@
+/* Shared stylesheet for all lessons in this workspace.
+   Every lesson links this file: <link rel="stylesheet" href="../assets/lesson.css"> */
+
+:root {
+  --ink: #1b1b1b;
+  --ink-soft: #55504b;
+  --paper: #fdfcf9;
+  --rule: #e2ddd2;
+  --accent: #8a3b12;
+  --accent-soft: #f6ece4;
+  --ok: #2f6b3f;
+  --ok-soft: #eaf3ec;
+  --bad: #9b2c2c;
+  --bad-soft: #f9eaea;
+  --code-bg: #f4f1ea;
+  --serif: Georgia, "Times New Roman", "Songti SC", "Noto Serif CJK SC", serif;
+  --mono: "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace;
+}
+
+* { box-sizing: border-box; }
+
+html { font-size: 17px; }
+
+body {
+  margin: 0 auto;
+  padding: 3rem 1.25rem 6rem;
+  max-width: 34rem;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1 {
+  font-size: 1.9rem;
+  line-height: 1.25;
+  margin: 0 0 .35rem;
+  letter-spacing: -.01em;
+}
+
+h2 {
+  font-size: 1.18rem;
+  margin: 2.6rem 0 .6rem;
+  padding-bottom: .3rem;
+  border-bottom: 1px solid var(--rule);
+}
+
+h3 { font-size: 1.02rem; margin: 1.6rem 0 .4rem; }
+
+p, li { margin: .55rem 0; }
+
+a { color: var(--accent); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+
+.meta {
+  font-size: .82rem;
+  color: var(--ink-soft);
+  font-style: italic;
+  margin-bottom: 2rem;
+}
+
+.lede { font-size: 1.06rem; }
+
+code, pre { font-family: var(--mono); }
+
+code { font-size: .88em; background: var(--code-bg); padding: .1em .35em; border-radius: 3px; }
+
+pre {
+  background: var(--code-bg);
+  border-left: 3px solid var(--rule);
+  padding: .8rem .95rem;
+  overflow-x: auto;
+  font-size: .84rem;
+  line-height: 1.55;
+  margin: 1rem 0;
+}
+
+pre code { background: none; padding: 0; font-size: inherit; }
+
+pre .err { color: var(--bad); }
+
+.callout {
+  border: 1px solid var(--rule);
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  padding: .8rem 1rem;
+  margin: 1.4rem 0;
+  font-size: .95rem;
+}
+
+.rule {
+  margin: 1.2rem 0;
+  padding: .9rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  background: #fff;
+}
+
+.rule .label {
+  display: block;
+  font-variant: small-caps;
+  letter-spacing: .08em;
+  font-size: .78rem;
+  color: var(--ink-soft);
+  margin-bottom: .3rem;
+}
+
+/* ---- Quiz component (see assets/quiz.js) ---- */
+
+.quiz {
+  margin: 1.6rem 0;
+  padding: 1rem 1.1rem 1.1rem;
+  border: 1px solid var(--rule);
+  border-radius: 5px;
+  background: #fff;
+}
+
+.quiz .quiz-tag {
+  font-size: .74rem;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.quiz .quiz-prompt { margin: .3rem 0 .6rem; }
+
+.quiz ol.quiz-options { list-style: none; margin: 0; padding: 0; }
+
+.quiz ol.quiz-options li { margin: .35rem 0; }
+
+.quiz button {
+  width: 100%;
+  text-align: left;
+  font-family: var(--mono);
+  font-size: .85rem;
+  padding: .55rem .7rem;
+  background: var(--paper);
+  border: 1px solid var(--rule);
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background .12s ease, border-color .12s ease;
+}
+
+.quiz button:hover:not(:disabled) { background: var(--accent-soft); border-color: var(--accent); }
+
+.quiz button.correct { background: var(--ok-soft); border-color: var(--ok); color: var(--ok); }
+
+.quiz button.wrong { background: var(--bad-soft); border-color: var(--bad); color: var(--bad); }
+
+.quiz button:disabled { cursor: default; }
+
+.quiz .quiz-feedback {
+  margin: .8rem 0 0;
+  font-size: .9rem;
+  border-left: 3px solid var(--rule);
+  padding-left: .8rem;
+  color: var(--ink-soft);
+}
+
+.quiz .quiz-feedback.ok { border-left-color: var(--ok); color: var(--ink); }
+
+.quiz .quiz-feedback.no { border-left-color: var(--bad); color: var(--ink); }
+
+.quiz .quiz-feedback code { font-size: .85em; }
+
+/* ---- Layout helpers ---- */
+
+.toc, .next, .sources { font-size: .92rem; }
+
+.sources ul, .next ul { padding-left: 1.1rem; }
+
+hr { border: none; border-top: 1px solid var(--rule); margin: 2.5rem 0; }
+
+footer { margin-top: 3rem; font-size: .85rem; color: var(--ink-soft); }
+
+.ask {
+  margin-top: 2rem;
+  padding: .9rem 1rem;
+  border: 1px dashed var(--accent);
+  border-radius: 5px;
+  font-size: .92rem;
+}
+
+/* ---- Archive / overview table ---- */
+
+table.archive {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: .92rem;
+  margin: 1rem 0 1.6rem;
+}
+
+table.archive th, table.archive td {
+  text-align: left;
+  padding: .55rem .7rem;
+  border-bottom: 1px solid var(--rule);
+  vertical-align: top;
+}
+
+table.archive th {
+  font-size: .8rem;
+  font-variant: small-caps;
+  letter-spacing: .06em;
+  color: var(--ink-soft);
+  font-weight: normal;
+  border-bottom: 2px solid var(--rule);
+}
+
+@media print {
+  body { background: #fff; max-width: none; padding: 0; font-size: 11pt; }
+  pre, .quiz, .rule { break-inside: avoid; }
+  .quiz button { border: 1px solid #999; }
+  a { color: #000; }
+  .ask { display: none; }
+}

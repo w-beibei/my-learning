@@ -1,0 +1,203 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 0 · 第 1 课 · 让一个后端程序活在你电脑上</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>让一个后端程序活在你电脑上</h1>
+<p class="meta">阶段 0 · 约 20 分钟 · 目标：打开 <code>http://127.0.0.1:8000/hello</code> 看到一段 JSON，并能说清这段 JSON 是谁给你的</p>
+
+<p class="lede">你写了这么多年页面，数据一直是从"别人的接口"来的。今天只做一件事：<strong>让你自己写的程序，成为那个"别人的接口"</strong>。做完这一课，你第一次站在了后端的位置上——虽然只站了 20 分钟。</p>
+
+<h2>先排掉你机器上的一个真实坑</h2>
+
+<p>你说"Python 好像没装"。我查了：<strong>装了，而且装得挺新</strong>。但这里有一个几乎每个 Windows 前端都会撞上的坑：</p>
+
+<pre><code>$ python --version
+Python was not found; run without arguments to install from the Microsoft Store...
+<span class="err">↑ 这不是"没装"，这是 Windows 放的一个"假路口"</span>
+
+$ py --version
+Python 3.14.5
+<span class="err">↑ 这个才是真的</span></code></pre>
+
+<p>原因很无聊：Windows 自带一个叫 <code>python</code> 的<strong>空壳快捷方式</strong>（只在微软商店里当入口用），而真正的 Python 安装时注册的名字是 <code>py</code>。所以以后在 Git Bash 里看到它让你"去商店安装"，直接忽略，改用 <code>py</code>。</p>
+
+<div class="callout">
+  <p><strong>这一课的第一次认知收获：</strong>"报错说没装"和"真的没装"经常是两件事。后端工作里一大半时间在做这种区分——错误信息说的是它的猜测，不是事实。</p>
+</div>
+
+<h2>只学三个词，够用了</h2>
+
+<p>今天不铺概念，只三个词。因为你要做的事，就是把这三样东西凑齐。</p>
+
+<div class="rule">
+  <span class="label">进程 · process</span>
+  <p>一个正在运行中的程序。它在你的终端窗口里活着，你按 <code>Ctrl+C</code>，它就死了。<strong>判断标准：终端窗口关掉，服务就没了。</strong>你以前遇到"接口挂了"，很多时候就是对方的进程没了。</p>
+</div>
+
+<div class="rule">
+  <span class="label">端口 · port</span>
+  <p>一台电脑上有很多程序同时跑，端口是区分它们的<strong>门牌号</strong>。<code>8000</code> 就是给你的程序开的那扇门。所以地址写成 <code>127.0.0.1:8000</code>——<code>127.0.0.1</code> 指的是"本机"，<code>8000</code> 指的是"本机上 8000 号门后面的那个程序"。</p>
+</div>
+
+<div class="rule">
+  <span class="label">路由 · route</span>
+  <p>同一个程序内部，按<strong>路径</strong>把请求分给不同的函数。<code>/hello</code> 走一个函数，<code>/docs</code> 走另一个。你以前调 <code>/api/v1/user</code> 时只关心路径长什么样；现在你负责决定"这个路径该由谁来处理"。</p>
+</div>
+
+<p>三个词串起来就是一句话：<strong>一个进程，守着 8000 号门，按路径把请求分给不同函数。</strong>所有后端服务，不管多大，骨架上都是这句话。</p>
+
+<h2>动手：把它跑起来</h2>
+
+<p>项目我已经在你机器上建好并跑通过（<code>projects/repopal/</code>，主文件 <code>app.py</code> 只有 4 行）。你不用再装任何东西，照着敲就行。</p>
+
+<h3>第 1 步 · 进到项目目录</h3>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal</code></pre>
+
+<p>这一步只是"站到正确的位置"。Git Bash 里盘符写成 <code>/d/</code>，不是 <code>D:\</code>。</p>
+
+<h3>第 2 步 · 启动服务</h3>
+
+<pre><code>uv run uvicorn app:app --reload --port 8000</code></pre>
+
+<p><strong>应该看到</strong>这样的三行（颜色不重要）：</p>
+
+<pre><code>INFO:     Uvicorn running on http://127.0.0.1:8000 (Press CTRL+C to quit)
+INFO:     Started reloader process [12345]
+INFO:     Application startup complete.</code></pre>
+
+<p>看不懂的那串 <code>app:app</code> 解释一下：冒号前是<strong>文件名</strong>（<code>app.py</code>），冒号后是<strong>文件里那个变量</strong>（<code>app = FastAPI()</code>）。就这一条规则，没有别的意思。</p>
+
+<h3>第 3 步 · 用浏览器访问它</h3>
+
+<p>打开浏览器，输入：</p>
+
+<pre><code>http://127.0.0.1:8000/hello</code></pre>
+
+<p><strong>应该看到</strong>：</p>
+
+<pre><code>{"message":"hello from repopal","step":1}</code></pre>
+
+<p>就这一行。没有页面、没有样式、没有按钮——<strong>这就是后端</strong>。它不负责好看，只负责把数据给出去。</p>
+
+<p>再访问一个地址：</p>
+
+<pre><code>http://127.0.0.1:8000/docs</code></pre>
+
+<p>你会看到一个能点的接口文档页面。这个你没写，是框架送的——它读了你代码里的函数定义，自动生成了文档。以后你跟别人对接接口，就是把这个页面发给他。</p>
+
+<h3>第 4 步 · 改一行，看它自己变</h3>
+
+<p>用编辑器打开 <code>app.py</code>，把 <code>"hello from repopal"</code> 改成你自己的话（比如 <code>"我是 XXX，这是我的第一个后端接口"</code>），保存，回浏览器刷新。</p>
+
+<p><strong>应该看到</strong>你的话。变了，说明 <code>--reload</code> 在盯着文件——这是后端开发最舒服的一件事，改完不用手动重启。</p>
+
+<h3>第 5 步 · 亲手杀一次，体会"进程没了"</h3>
+
+<p>回终端，按 <code>Ctrl+C</code>。然后刷新浏览器。</p>
+
+<p><strong>应该看到</strong>：浏览器打不开了，提示"无法访问此网站"。</p>
+
+<div class="callout">
+  <p><strong>这一步比前面四步都重要。</strong>你刚刚制造并观察了一个真实故障：页面打不开，不是网断了，是那个进程死了。以后同事说"你接口挂了"，你脑子里第一反应应该是"是进程没了、端口不对、还是代码报错"，而不是"重启一下电脑试试"。</p>
+</div>
+
+<h2>自测：三题，答完再往下</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt">浏览器访问 <code>http://127.0.0.1:8000/hello</code> 时，那段 JSON 是谁产生的？</p>
+  <ol class="quiz-options">
+    <li><button type="button">浏览器根据地址自己拼出来的</button></li>
+    <li><button type="button">你终端里正在跑的那个 Python 进程</button></li>
+    <li><button type="button">外部网络的某台服务器返回来的</button></li>
+    <li><button type="button">操作系统在端口上返回的默认页</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>127.0.0.1</code> 就是"本机"，请求根本没出你的电脑。是 <code>uvicorn</code> 起的那条 Python 进程收到了请求，调了 <code>hello()</code> 函数，把返回值转成 JSON 发回来。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">启动时终端报 <code>address already in use</code>，最可能的情况是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">Python 版本太旧，装的东西不兼容</button></li>
+    <li><button type="button">防火墙把本地请求全都拦在外面</button></li>
+    <li><button type="button">8000 这扇门已被另一个程序占住了</button></li>
+    <li><button type="button">浏览器还缓存着上一次的失败请求</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>翻译过来就是"地址已被占用"。最常见的原因：上一次的服务没关干净，或另一个项目也在用 8000。最快的解法是换一扇门——把 <code>--port 8000</code> 改成 <code>--port 8001</code>，地址跟着改。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">改了 <code>app.py</code> 但浏览器刷新后没变化，先查哪一件？</p>
+  <ol class="quiz-options">
+    <li><button type="button">启动命令里到底有没有带 --reload</button></li>
+    <li><button type="button">是不是该重装一遍 Python 环境</button></li>
+    <li><button type="button">浏览器要不要清空全部缓存再看</button></li>
+    <li><button type="button">这台电脑有没有连上互联网</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>不带 <code>--reload</code> 时，进程跑的是启动那一刻的代码，你改了它也看不见。这是"改了不生效"里最常见、也最容易被误判成缓存问题的一种。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">报错 · python was not found / 让你去商店安装</span>
+  <p>别装第二遍。用 <code>py</code> 代替 <code>python</code>，或者干脆用 <code>uv run ...</code>（它会自己找到正确的解释器）。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · address already in use</span>
+  <p>换端口：<code>uv run uvicorn app:app --reload --port 8001</code>，浏览器地址跟着改成 8001。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 浏览器无法访问此网站</span>
+  <p>先看终端：窗口还在吗？有没有一大段红色的 traceback？<strong>先读终端，再读浏览器</strong>——浏览器只会告诉你"没通"，终端才会告诉你"为什么"。</p>
+</div>
+
+<h2>小挑战（约 5 分钟）</h2>
+
+<p>自己加一个接口，路径叫 <code>/health</code>，返回 <code>{"ok": true}</code>。提示：照抄 <code>hello</code> 那个函数的写法，改路径和返回值。</p>
+
+<p>加完用命令行验证（这比开浏览器快，也是后端日常）：</p>
+
+<pre><code>curl http://127.0.0.1:8000/health</code></pre>
+
+<p><strong>应该看到</strong> <code>{"ok":true}</code>。<code>curl</code> 就是"命令行里的浏览器"，只发请求、只打印返回内容，不渲染页面。</p>
+
+<div class="callout">
+  <p><strong>为什么这个挑战值得做：</strong>做完之后，你手上就有"一个进程 + 一扇门 + 两条路由"——这是所有后端服务的最小骨架。阶段 1 要加的数据库、阶段 2 要加的模型、阶段 3 要加的队列，全都是挂在这个骨架上的东西，骨架本身不会再变。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://fastapi.tiangolo.com/zh/">FastAPI 官方中文文档</a>——第一页的教程就够对上本课，重点看"路径操作"和自动生成的 <code>/docs</code>。</li>
+  <li><a href="https://www.uvicorn.org/">Uvicorn 官方文档</a>——本课那条命令的每个参数（<code>--reload</code>、<code>--port</code>）都在这里。</li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Overview">MDN: HTTP 概览</a>——补一下"一次请求到底由哪些部分组成"，第 2 课要用。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 2 课预告：让这个接口<strong>记住东西</strong>——把数据存进数据库，关掉再开还在；顺便用你自己的前端页面调它。</li>
+  <li>复习：<a href="0001-end-to-end-map.html">第 1 课 · 端到端全链路地图</a>——今天你亲手补上了那张图里"服务器"那一段。</li>
+  <li>进度对照：<a href="../CURRICULUM.md">CURRICULUM.md</a> 阶段 0。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就问我，别硬扛。</strong>把终端里报错的<em>最后三行</em>发我（不是整屏），我直接告诉你卡在哪。跑通之后也告诉我一声——我要确认你的 <code>/health</code> 加对了，再开第 2 课。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 0 第 1 课（全局第 3 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

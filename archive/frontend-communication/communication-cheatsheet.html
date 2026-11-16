@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>速查表 · 前端工作沟通表达</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>速查表 · 工作沟通表达</h1>
+<p class="meta">压缩版规则，用于快速回看。随课程推进更新。</p>
+
+<h2 id="conclusion-first">结论先行（BLUF）</h2>
+
+<p><strong>先给答案，再讲理由。</strong>开口前先问"我到底要对方做什么/同意什么"，把这句结论放到第一句。</p>
+
+<pre><code>啰嗦版（结论被埋在后面）：
+  "……我排查发现订单接口返回八百多条，大部分用不到，
+   想请后端精简字段，或者加分页，另外还重复请求了两次……"
+
+结论先行版：
+  "建议这周做两件事：① 后端精简订单接口字段；② 修前端重复请求。
+   两条做完，首屏预计快 40%。"</code></pre>
+
+<p><strong>一个合格的"结论"</strong> = 观点 / 建议 / 请求，通常以"我建议…""请…""结论是…"开头。背景、过程、数据都不是结论，只能放后面支撑。</p>
+
+<h2 id="pyramid">金字塔四原则</h2>
+<ul>
+  <li><strong>结论先行</strong>：先说中心思想，再展开。</li>
+  <li><strong>以上统下</strong>：每个上层论点，都由下层理由支撑。</li>
+  <li><strong>归类分组</strong>：理由按同一逻辑分组，不混装。</li>
+  <li><strong>逻辑递进</strong>：组与组、条与条之间有顺序（时间/结构/重要性）。</li>
+</ul>
+
+<h2 id="scqa">SCQA 开场</h2>
+
+<p><strong>四要素</strong>：S 情境（共同背景）→ C 冲突（落差/矛盾）→ Q 疑问（替对方问）→ A 回答（你的结论）。<strong>C 是灵魂</strong>：S 让对方"哦是这样"，C 让对方"那怎么办"。</p>
+
+<pre><code>S  我们双方各有一套 UI 规范。
+C  现在要合分支，两套规范却互不兼容、直接合并会冲突。
+Q  那到底统一还是分开？
+A  建议先各自开发、约定边界，最终由产品定案。</code></pre>
+
+<p><strong>四种变体（按场景换顺序）：</strong></p>
+<ul>
+  <li>标准式 S→C→Q→A：演讲、介绍事物</li>
+  <li>开门见山式 A→S→C→Q：向上汇报、请求指导（= 结论先行）</li>
+  <li>突出忧虑式 C→S→A→Q：跨部门沟通、争取资源</li>
+  <li>突出信心式 Q→S→C→A：讲故事、团队激励</li>
+</ul>
+
+<h2 id="rewrite">三步改写法</h2>
+<ol>
+  <li>先想清楚结论：写成一句"建议/请求/判断"。</li>
+  <li>列 2–3 条支撑理由，编 ① ② ③。</li>
+  <li>组装成「结论」+「因为 ①… ②… ③…」。</li>
+</ol>
+
+<h2 id="paraphrase">复述确认与澄清</h2>
+
+<p><strong>误解的根源是大脑自动脑补</strong>。解药：听完先用自己的话复述，再让对方确认。</p>
+
+<p><strong>确认句式：</strong></p>
+<pre><code>"我理解你的意思是……，对吗？"
+"如果我没理解错，你是说……？"
+"让我确认一下：第一……；第二……，对吗？"</code></pre>
+
+<p><strong>复述 ≠ 重复</strong>：复述是抓意思、用自己的话；不评价、不急于给建议；复述后要等对方说"对"。</p>
+
+<p><strong>还模糊就澄清提问：</strong></p>
+<ul>
+  <li>追问模糊词："'尽快'能具体到哪天？"</li>
+  <li>封闭式二选一："是 A 还是 B？"</li>
+  <li>一次只问 1–2 个。</li>
+</ul>
+
+<h2 id="nvc">表达不同意见（NVC 四要素）</h2>
+
+<p><strong>模板</strong>："当我看到____（观察），我担心____（感受），因为我需要____（需要），能不能____（请求）？"</p>
+
+<ul>
+  <li><strong>观察</strong>：只说可核实的事实，不贴标签</li>
+  <li><strong>感受</strong>：说出影响/担忧（技术场景落到"我担心 X"）</li>
+  <li><strong>需要</strong>：背后的需求/标准</li>
+  <li><strong>请求</strong>：具体、可商量（留余地，不下命令）</li>
+</ul>
+
+<p><strong>两个区分：</strong></p>
+<pre><code>观察 ≠ 评价：  "有 3 个函数没注释"（事实）vs "你从来不写注释"（标签）
+请求 ≠ 命令：  "能不能周五前拆完？"（协商）vs "必须今天改完"（强制）</code></pre>
+
+<h2 id="code-review">Code Review 反馈</h2>
+
+<p><strong>铁律</strong>：评论代码，不评论人。主语用"代码/事实"不用"你"。</p>
+
+<pre><code>✗ "你为什么要用线程？并发没好处"
+✓ "这个并发模型增加了复杂度，但没有性能收益，建议改单线程"</code></pre>
+
+<ul>
+  <li><strong>解释为什么</strong>：不只说"错"，说意图/最佳实践/如何改善</li>
+  <li><strong>分级前缀</strong>：必须改（无前缀）/ Nit（小问题）/ Optional（可选）/ FYI（仅参考）</li>
+  <li><strong>给正面反馈</strong>：看到好的也评论，说明为什么好</li>
+  <li><strong>接受反馈</strong>：评论不是攻击；被说"看不懂"就重写或加注释，别只在评审工具里解释</li>
+</ul>
+
+<h2 id="upward">向上汇报</h2>
+
+<p><strong>核心：帮领导做决策，不是讲过程。</strong>汇报要回答三问：到哪了（进度）、会不会出事（风险）、要我做什么（诉求）。</p>
+
+<pre><code>① 结论：要领导知道/决定什么（结论先行）
+② 进度：到哪了，一句话
+③ 风险：可能出问题的地方 + 影响（提前说）
+④ 诉求：请谁、做什么、什么时候（要具体）</code></pre>
+
+<ul>
+  <li>风险要提前预警，别等出事了才报</li>
+  <li>诉求要具体到"谁、做什么、什么时候"，别"希望多关注"</li>
+</ul>
+
+<h2>来源</h2>
+<ul>
+  <li><a href="https://baike.baidu.com/item/%E9%87%91%E5%AD%97%E5%A1%94%E5%8E%9F%E7%90%86/14494495">金字塔原理（芭芭拉·明托）</a></li>
+  <li><a href="https://blog.csdn.net/RickyIT/article/details/161936746">BLUF（Bottom Line Up Front）</a></li>
+  <li><a href="https://www.cnblogs.com/luzhanshi/articles/18598074">SCQA 模型与四种变体</a></li>
+  <li><a href="https://baike.baidu.com/item/%E7%A7%AF%E6%9E%81%E5%80%BE%E5%90%AC/55819934">积极倾听（Active Listening）</a></li>
+  <li><a href="https://m.geilixinli.com/baike/knowledge/1781">澄清技巧</a></li>
+  <li><a href="https://baike.baidu.com/item/%E9%9D%9E%E6%9A%B4%E5%8A%9B%E6%B2%9F%E9%80%9A%E5%9B%9B%E6%AD%A5%E6%B3%95/68329176">非暴力沟通四步法（NVC）</a></li>
+  <li><a href="https://google.github.io/eng-practices/review/reviewer/comments.html">Google eng-practices: Code Review 评论规范</a></li>
+  <li><a href="https://docs.pingcode.com/insights/og4hxfu9vf8bkppjjhg6a6em">向上汇报：结论先行 + 数据支撑 + 明确诉求</a></li>
+</ul>
+
+<footer><a href="../lessons/0001-conclusion-first-bluf.html">← 回到第 1 课</a></footer>
+
+</body>
+</html>

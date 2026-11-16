@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>速查表 · TypeScript 类型推断</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>速查表 · 类型推断</h1>
+<p class="meta">压缩版规则，用于快速回看。随课程推进更新。</p>
+
+<h2 id="widening">字面量与拓宽（widening）</h2>
+
+<pre><code>let x = 3;              // number        ← 可变，拓宽
+const x = 3;            // 3             ← 不可变，保留字面量
+const o = { x: 3 };     // { x: number } ← 对象属性一律拓宽
+const a = [1, 2];       // number[]      ← 数组元素同上</code></pre>
+
+<p><strong>保留字面量的两种方式：</strong></p>
+<pre><code>const o = { method: "GET" as "GET" };  // 只锁这一个字段
+const o = { method: "GET" } as const;  // 整个对象：字面量 + readonly</code></pre>
+
+<p>典型报错：<code>Argument of type 'string' is not assignable to parameter of type '"GET" | "POST"'</code> → 参数位置需要字面量联合，而实参来自被拓宽的属性。</p>
+
+<h2 id="where">推断的落点</h2>
+<ul>
+  <li>变量与成员的<strong>初始化</strong></li>
+  <li>参数的<strong>默认值</strong></li>
+  <li>函数的<strong>返回类型</strong>（由各 <code>return</code> 汇总）</li>
+  <li><strong>上下文推断（contextual typing）</strong>：由位置反推——回调参数、赋值的右侧、return 语句、对象/数组字面量成员</li>
+</ul>
+
+<h2 id="best-common">best common type（最佳公共类型）</h2>
+<ul>
+  <li>从多个候选里挑<strong>能兼容所有候选</strong>的那一个，而不是新造一个类型。</li>
+  <li><code>let x = [0, 1, null];</code> → <code>(number | null)[]</code></li>
+  <li>没有公共父类型时，结果退化为<strong>联合</strong>：<code>(Rhino | Elephant | Snake)[]</code>。想要 <code>Animal[]</code> 就显式注解。</li>
+  <li>上下文类型也会作为候选之一参与（所以函数返回 <code>Animal[]</code> 时，<code>return [rhino, elephant]</code> 能选中 <code>Animal</code>）。</li>
+</ul>
+
+<h2 id="diagnose">报错诊断顺序</h2>
+<ol>
+  <li>报错里那个类型是<strong>被推断的</strong>还是<strong>我写的</strong>？</li>
+  <li>如果是推断的：它属于上面哪个落点？</li>
+  <li>是拓宽导致的吗？（<code>let</code>、对象属性、数组元素）</li>
+  <li>修法优先级：收紧来源（<code>as const</code> / 字面量断言 / 显式注解）→ 最后才考虑断言到参数类型，<code>any</code> 是最后一道门。</li>
+</ol>
+
+<h2>来源</h2>
+<ul>
+  <li><a href="https://www.typescriptlang.org/docs/handbook/type-inference.html">Handbook: Type Inference</a></li>
+  <li><a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference">Everyday Types: Literal Inference</a></li>
+</ul>
+
+<footer><a href="../lessons/0001-literal-types-and-widening.html">← 回到第 1 课</a></footer>
+
+</body>
+</html>

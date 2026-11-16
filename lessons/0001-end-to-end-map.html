@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 课 · 端到端全链路地图：先把"谁在哪一段"记下来</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>端到端全链路地图：先定段，再谈因</h1>
+<p class="meta">第 1 课 · 10–15 分钟 · 目标：能画出一张"一次请求 + 一段代码"的全链路地图，联调/排查先定位"哪一段"</p>
+
+<p class="lede">和后台沟通卡壳，最常见的原因不是不懂某个技术点，而是<strong>不知道自己在哪一段、对方在哪一段</strong>。这一课只做一件事：把全链路地图装进脑子里。以后任何一次联调、排查，先回答"问题出在哪一段"，再谈为什么。</p>
+
+<h2>先看一段"卡壳"的对话</h2>
+
+<p>下面是一段前端和后端的日常对话。前端卡壳的原因，读一遍就能感受到：</p>
+
+<pre><code>前端：这个接口一直报错，你帮我看下？
+后端：你看下是不是网关给你 502 了。
+前端：（心里想：网关是什么？502 又是哪一层？）
+
+后端：数据不对，可能是缓存没刷。
+前端：（心里想：缓存在哪？我前端也有缓存，你说的是哪个？）</code></pre>
+
+<p>问题不在信息错，而在<strong>地图错</strong>：前端脑子里只有"浏览器"这一张地图，后端脑子里有"网关 → 服务 → 数据库/缓存"另一张地图。两张图对不上，对话自然卡壳。</p>
+
+<h2>地图一：一次请求的生命周期</h2>
+
+<p>你在浏览器里点一下、发起一个请求，这个请求要经过好几段才能拿到数据：</p>
+
+<pre><code>浏览器（发起请求）
+  → DNS（把域名翻译成服务器 IP 地址）
+  → CDN / 静态资源服务器（图片、JS、CSS 常从这里取）
+  → 反向代理 / 网关（Nginx / API 网关：统一入口、转发、限流、鉴权）
+  → 后端服务（真正处理业务逻辑的进程）
+  → 数据库 / 缓存（读数据；缓存常用 Redis）
+  → 逐层原路返回，直到浏览器拿到响应</code></pre>
+
+<p>每一段都是一个<strong>责任方 / 技术栈</strong>，出错时的现象不一样。下面这张表先记住"段名 → 它管什么"：</p>
+
+<pre><code>DNS            域名换 IP，错了就是"解析失败 / 访问不了"
+CDN            静态资源加速，错了就是"图片 JS 加载慢 / 加载不到"
+网关 / 反向代理  统一入口，错了常报 502 / 504 / 403
+后端服务        业务逻辑，错了就是"接口报错 / 数据错"
+数据库 / 缓存    存数据，错了就是"数据不对 / 改了没生效"</code></pre>
+
+<h2>地图二：一段前端代码的生命周期</h2>
+
+<p>你写下的源码，到用户浏览器里真正跑起来，中间也要过好几段：</p>
+
+<pre><code>源码（src/ 里的 Vue / React / TS）
+  → 构建 / 打包（转译 TS、压缩、合并，产出 bundle）
+  → 产物（dist/ 里的静态文件：html + js + css）
+  → 部署（上传到服务器 / CDN / 对象存储）
+  → 浏览器加载执行（这里还叠了一层浏览器缓存）</code></pre>
+
+<p>这张图回答的是前端最常见的困惑："<strong>我本地好好的，为什么线上不行？</strong>"——因为"本地"是直接跑源码，而"线上"跑的是<em>构建后的产物 + 部署 + 缓存</em>，中间任何一段断了，现象就变了。</p>
+
+<h2>规则：先定位"哪一段"，再谈"为什么"</h2>
+
+<div class="rule">
+  <span class="label">步骤 1 · 先把"症状"翻译成"段落"</span>
+  <p>遇到问题先别猜原因，先问一句"这是哪一段的事"。常见症状的对应段落见下。</p>
+</div>
+
+<div class="rule">
+  <span class="label">步骤 2 · 对着段落，问对方一个"定位问题"</span>
+  <p>问题不再是"能不能帮我看下"，而是"是网关拦了，还是后端服务报错？"——对方一听就知道你懂行，回复也会快很多。</p>
+</div>
+
+<div class="callout">
+  <p><strong>四个高频症状 → 段落的对照：</strong></p>
+  <ul>
+    <li>"我本地好好的，线上不行" → <strong>构建 / 发布 / 环境</strong> 或 <strong>缓存</strong> 那一段</li>
+    <li>"接口返回 502 / 504" → <strong>网关</strong> 或 <strong>后端服务</strong> 那一段（不是你前端代码的问题）</li>
+    <li>"数据不对 / 改了没生效" → <strong>缓存</strong> 或 <strong>数据库</strong> 那一段</li>
+    <li>"跨域报错" → <strong>网络 / CORS</strong> 那一段（浏览器拦下，但配置在服务端或网关）</li>
+  </ul>
+</div>
+
+<h2>练习：先判断，再点</h2>
+<p>别急着点答案。先在心里说出判断，再点按钮对照——这个"预测 → 对照"的差距才是真正长记性的部分。</p>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">定位 1</p>
+  <p class="quiz-prompt">后端说"这个接口 502 了"，问题最可能出在哪一段？</p>
+  <ol class="quiz-options">
+    <li><button type="button">浏览器缓存</button></li>
+    <li><button type="button">网关 或 后端服务</button></li>
+    <li><button type="button">前端打包配置</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>502 是网关/服务端的错误码，发生在"网关 → 后端服务"这一段，跟前端代码和浏览器缓存无关。你该问的是"是网关拦了，还是服务挂了"。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">定位 2</p>
+  <p class="quiz-prompt">你改了代码本地正常、线上没生效，最可能卡在哪一段？</p>
+  <ol class="quiz-options">
+    <li><button type="button">构建/发布没完成，或缓存没刷</button></li>
+    <li><button type="button">后端数据库坏了</button></li>
+    <li><button type="button">DNS 解析失败</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>"本地正常、线上不生效"最典型的原因是构建/发布没生效，或浏览器/CDN 缓存没刷——都落在"代码生命周期"那半张图上，而不是后端。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">定位 3</p>
+  <p class="quiz-prompt">联调时接口返回的数据不对，你第一句该问什么（先定位段落）？</p>
+  <ol class="quiz-options">
+    <li><button type="button">是缓存/数据源的问题，还是接口本身返回就错了？</button></li>
+    <li><button type="button">你们服务是不是很慢？</button></li>
+    <li><button type="button">我前端代码肯定没问题。</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>数据不对先"定段"：问清是接口返回就错（后端服务），还是读到了旧缓存（缓存段）。另外两句一个在抱怨、一个在甩锅，都不是定位问题。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>先定段，再谈因。</strong>任何联调、排查，第一件事不是猜原因，而是回答"这是哪一段的事"：前端 / 网络与网关 / 后端服务 / 数据库与缓存 / 构建与发布。地图对了，对话才不卡壳。</p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>拿出你手上最近一次联调或线上问题，做两件事：</p>
+<ol>
+  <li>画出这次请求 / 这段代码的链路，标出每一段是谁负责（你 / 运维 / 后端 / 数据库）。</li>
+  <li>判断那个问题卡在哪一段，用一句话写出来："问题出在 ___ 段，现象是 ___"。</li>
+</ol>
+<p>写完后，你可以把它贴给这个工作区的 agent，我帮你核对"段"有没有定对。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Learn/Getting_started_with_the_web/How_the_Web_works">MDN: How the web works</a>——浏览器 → DNS → 服务器 → 响应的端到端总纲。</li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Learn/Common_questions/Web_mechanics/What_is_a_web_server">MDN: What is a web server?</a>——静态/动态服务器与网关（gateway）的边界。</li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Overview">MDN: HTTP 概览</a>——请求/响应、状态码的基础，后面"后端基础"模块会展开。</li>
+  <li>速查表：<a href="../reference/fullstack-cheatsheet.html#end-to-end-map">横向知识速查 · 全链路地图</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 2 课预告：构建/打包到底是什么——dev 和 prod 为什么不一样，为什么"我本地好好的"上线就出问题。</li>
+  <li>复习：本节速查表 <a href="../reference/fullstack-cheatsheet.html">fullstack-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把你最近一次和后台的对话原样发给我（谁说了哪句、卡在哪一句），我帮你判断"卡在哪一段、下一句该问对方什么"。</p>
+</div>
+
+<footer>前端横向知识 · 第 1 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

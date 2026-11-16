@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 课 · 结论先行：把"让人猜"改成"先给答案"</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>结论先行：先给答案，再讲理由</h1>
+<p class="meta">第 1 课 · 10–15 分钟 · 目标：学会把一个啰嗦的表达，改写成"一句话结论 + 几条理由"</p>
+
+<p class="lede">沟通里最常见的一种失败，是听者听完一大段，还得自己反问你一句："所以你的意思是……？"——这一课只解决这一件事：<strong>把结论放到最前面</strong>，让听者在第一句就知道你要什么。</p>
+
+<h2>先看一段"让人猜"的表达</h2>
+
+<p>下面是一个前端同学向上汇报支付页加载慢的排查结果。先别往下看，读完这段话，问自己：<em>他到底想让我做什么？</em></p>
+
+<pre><code>"组长，我这两天在看支付页的加载优化。用户点了支付之后页面会卡一下，
+我去排查了一下，发现是订单接口返回的数据量太大了，一个接口回了八百多条，
+里面大部分字段我们前端其实用不到。然后我就想能不能让后端精简一下字段，
+或者我们加个分页。哦对，我还发现这个接口其实被重复请求了两次，
+这个是前端路由切换没做防抖导致的……"</code></pre>
+
+<p>这段话的问题不是信息错，而是<strong>结构错</strong>：结论（"我想让后端精简字段 + 修重复请求"）被埋在了中间和结尾，听者必须自己把它从过程里捞出来。听者越忙，越容易漏掉。</p>
+
+<h2>规则：结论先行（BLUF）</h2>
+
+<p>金字塔原理的四原则里，第一条就是<strong>结论先行</strong>：表达时先呈现核心结论，再展开支撑。它的同源原则在军队和公文里叫 <strong>BLUF（Bottom Line Up Front）</strong>——每一段的第一句必须是结论。<a href="https://baike.baidu.com/item/%E9%87%91%E5%AD%97%E5%A1%94%E5%8E%9F%E7%90%86/14494495">¹</a><a href="https://blog.csdn.net/RickyIT/article/details/161936746">²</a></p>
+
+<p>为什么有效？因为听者的大脑在开头就拿到了一个"锚点"：他知道后面的细节是在支撑哪个结论，于是能用这个结论去组织、取舍、质疑后面的信息。<strong>结论放前面，是给听者省脑力；结论放后面，是逼听者替你思考。</strong></p>
+
+<div class="callout">
+  <p><strong>一个合格的"结论"，是一句观点/建议/请求，而不是背景、过程或数据。</strong>它通常是"我建议…""请…""结论是…""我们该…"这种能直接回答"你要我做什么/同意什么"的句子。</p>
+</div>
+
+<h2>对比一下改写后</h2>
+
+<pre><code>"组长，支付页加载慢，我建议这周做两件事：
+① 请后端精简订单接口返回字段（现在 800 多条，大部分用不到）；
+② 修掉前端路由导致的重复请求。
+两条做完，首屏预计能快约 40%。"</code></pre>
+
+<p>同一批信息，差别只在<strong>顺序</strong>：先抛结论，再用编号列出理由。听者第一句就懂了"要做什么"，接下来只需要判断"这两件事对不对"。</p>
+
+<h2>三步改写法</h2>
+
+<div class="rule">
+  <span class="label">步骤 1 · 先想：我到底要对方做什么/同意什么</span>
+  <p>把最终目的写成一句"建议/请求/判断"。如果写不出来，说明你还没想清楚，先别开口。</p>
+</div>
+
+<div class="rule">
+  <span class="label">步骤 2 · 列理由：支撑这个结论的 2–3 条</span>
+  <p>只挑能让对方做决定的最少理由，编号排列。多余细节放到后面或砍掉。</p>
+</div>
+
+<div class="rule">
+  <span class="label">步骤 3 · 组装：结论开头 + 理由编号</span>
+  <p>格式固定为：<strong>「结论」+「因为 ①… ②… ③…」</strong>。先说结论，再说为什么。</p>
+</div>
+
+<h2>练习：先判断，再点</h2>
+<p>别急着点答案。先在心里说出判断，再点按钮对照——这个"预测 → 对照"的差距才是真正长记性的部分。</p>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 1</p>
+  <p class="quiz-prompt">方案评审时，下面哪一句是"结论"（而不是背景/过程）？</p>
+  <ol class="quiz-options">
+    <li><button type="button">我对比了方案 A 和方案 B 的实现成本</button></li>
+    <li><button type="button">我建议采用方案 B：用 WebSocket 替代轮询</button></li>
+    <li><button type="button">目前轮询每 30 秒请求一次</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>"建议采用…"是观点，能直接回答"你主张什么"；另外两句一个是过程、一个是事实，都是用来支撑结论的。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 2</p>
+  <p class="quiz-prompt">向上汇报"接口加载慢"，哪种开场是"结论先行"？</p>
+  <ol class="quiz-options">
+    <li><button type="button">用户反馈加载很慢，我查了一下原因……</button></li>
+    <li><button type="button">建议精简接口字段并修重复请求，预计首屏快 40%</button></li>
+    <li><button type="button">后端说这个接口是遗留系统……</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>第二句以"建议…"开头，结论前置；另两句从背景/过程切入，把结论拖到了后面。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 3</p>
+  <p class="quiz-prompt">Code Review 里你想说"这段逻辑太复杂，建议拆分"，结论先行该先说哪句？</p>
+  <ol class="quiz-options">
+    <li><button type="button">这段逻辑有 200 行，嵌套了 4 层</button></li>
+    <li><button type="button">建议把这段拆成两个函数</button></li>
+    <li><button type="button">我读了半天才看懂</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>"建议拆分"是结论，应放最前；"200 行嵌套 4 层"是理由，"读了半天"是感受，都放后面支撑。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>先给答案，再讲理由。</strong>开口前问自己一句"我到底要对方做什么/同意什么"，把这句结论放到第一句，再用 ① ② ③ 编号的理由支撑。听者省脑力，你的话才不被漏掉。</p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>挑一件你明天真要沟通的事（一个方案、一条需求、一次进度同步），按三步改写：</p>
+<ol>
+  <li>写出"结论"这一句（以"建议/请/结论是"开头）。</li>
+  <li>列 2–3 条支撑理由，编上 ① ② ③。</li>
+  <li>大声念一遍，确认第一句就能让对方知道你要什么。</li>
+</ol>
+<p>改完后，你可以把改前和改后都贴给这个工作区的 agent，我帮你看结论是否够"前"、理由是否够少。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://baike.baidu.com/item/%E9%87%91%E5%AD%97%E5%A1%94%E5%8E%9F%E7%90%86/14494495">¹ 金字塔原理（芭芭拉·明托）</a>——结论先行、以上统下、归类分组、逻辑递进四原则。</li>
+  <li><a href="https://blog.csdn.net/RickyIT/article/details/161936746">² BLUF（Bottom Line Up Front）结论前置</a>——公文/军队里"第一句必须是结论"的通用原则。</li>
+  <li>速查表：<a href="../reference/communication-cheatsheet.html#conclusion-first">沟通速查 · 结论先行</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 2 课预告：结论有了，怎么开场才能让对方愿意听下去——SCQA（情境 · 冲突 · 疑问 · 回答）。</li>
+  <li>复习：本节速查表 <a href="../reference/communication-cheatsheet.html">communication-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把你想表达的那件事原样写给我，我帮你改成"结论先行"的结构，并说明为什么这样改。也可以直接让我出更多同类的改写小题。</p>
+</div>
+
+<footer>前端工作沟通表达 · 第 1 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

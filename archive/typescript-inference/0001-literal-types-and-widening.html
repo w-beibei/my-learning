@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 1 课 · 为什么 "GET" 变成了 string（字面量类型与拓宽）</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>为什么 <code>"GET"</code> 变成了 <code>string</code></h1>
+<p class="meta">第 1 课 · 10–15 分钟 · 目标：看懂并修掉一条最常见的推断报错</p>
+
+<p class="lede">你写过这样的代码，然后被一条看不懂的报错拦住：明明写的是 <code>"GET"</code>，TypeScript 却说它是 <code>string</code>。这一课只解决这一件事：搞清这个 <code>string</code> 是从哪来的，以及怎么修。</p>
+
+<h2>先看那条报错</h2>
+
+<pre><code>declare function handleRequest(url: string, method: "GET" | "POST"): void;
+
+const req = { url: "https://example.com", method: "GET" };
+
+handleRequest(req.url, req.method);
+<span class="err">// Argument of type 'string' is not assignable to parameter of type '"GET" | "POST"'.</span></code></pre>
+
+<p>报错里的 <code>'string'</code> 不是你写的，是 TypeScript <em>推断</em>出来的。要修它，先要知道推断的规则。</p>
+
+<h2>规则一：推断有固定的落点</h2>
+
+<p>官方的说法是，在没有显式类型注解的地方，推断会提供类型信息。它发生在：初始化变量和成员、设置参数默认值、决定函数返回值类型时。<a href="https://www.typescriptlang.org/docs/handbook/type-inference.html">¹</a></p>
+
+<p>也就是说：<strong>类型不是"值的类型"，而是"这个位置被推断出来的类型"</strong>。位置不同，同一个值可能得到不同的类型。</p>
+
+<h2>规则二：可变的东西被放宽，不可变的东西被保留</h2>
+
+<p>TypeScript 保留了 JavaScript 的差别：<code>let</code> / <code>var</code> 里的值可以被改，<code>const</code> 不能。所以：</p>
+
+<pre><code>let changing = "Hello World";   // 以后可以改成任何字符串 → 推断为 string
+const constant = "Hello World"; // 永远只能是这个值   → 推断为 "Hello World"</code></pre>
+
+<p>这个"放宽"的动作叫 <strong>widening（拓宽）</strong>：把具体的字面量类型 <code>"Hello World"</code> 放宽成它的基础类型 <code>string</code>。官方文档把它写得很直白：因为 <code>changingString</code> 可以表示任意字符串，类型系统就这么描述它。<a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types">²</a></p>
+
+<h2>规则三：对象属性<em>总是</em>被拓宽</h2>
+
+<p>这是本课的胜负手。即使用 <code>const</code> 声明对象，它的属性也还是可变的：</p>
+
+<pre><code>const obj = { counter: 0 };
+if (someCondition) {
+  obj.counter = 1;   // 合法，因为 counter 是 number，不是 0
+}</code></pre>
+
+<p>官方的原话是：用一个对象初始化变量时，TypeScript 假定这个对象的属性之后可能改变值。<a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference">³</a></p>
+
+<p>所以回到开头的报错：<code>const req = { method: "GET" }</code> 里的 <code>method</code> 被拓宽成 <code>string</code>，而 <code>handleRequest</code> 只接受 <code>"GET" | "POST"</code>。<strong>报错是对的</strong>——因为在创建 <code>req</code> 和调用之间，<code>req.method</code> 确实可能被改成 <code>"GUESS"</code>。</p>
+
+<h2>练习：先预测，再点</h2>
+<p>别急着点答案。先在心里说出推断结果，再点按钮对照——这个"预测 → 对照"的差距才是真正长记性的部分。</p>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">预测 1</p>
+  <p class="quiz-prompt"><code>let port = 3000;</code> 中 <code>port</code> 的推断类型是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">number</button></li>
+    <li><button type="button">3000</button></li>
+    <li><button type="button">any</button></li>
+    <li><button type="button">unknown</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>let</code> 意味着之后可以赋别的值，所以字面量 <code>3000</code> 被拓宽成 <code>number</code>。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">预测 2</p>
+  <p class="quiz-prompt"><code>const port = 3000;</code> 中 <code>port</code> 的推断类型是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">number</button></li>
+    <li><button type="button">3000</button></li>
+    <li><button type="button">any</button></li>
+    <li><button type="button">unknown</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>const</code> 不能再赋值，所以它只可能代表一个值，字面量类型 <code>3000</code> 被保留下来。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">预测 3</p>
+  <p class="quiz-prompt"><code>const cfg = { port: 3000 };</code> 中 <code>cfg.port</code> 的推断类型是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">number</button></li>
+    <li><button type="button">3000</button></li>
+    <li><button type="button">any</button></li>
+    <li><button type="button">unknown</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>关键陷阱：<code>const</code> 只保证 <code>cfg</code> 不被重新赋值，不保证它的属性不被改。对象属性一律拓宽。</p>
+</div>
+
+<h2>怎么修：两种正规修法</h2>
+
+<p>官方给出两条路，二者含义不同，别混用。<a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference">³</a></p>
+
+<div class="rule">
+  <span class="label">修法 A · 断言到字面量类型</span>
+  <pre><code>const req = { url: "https://example.com", method: "GET" as "GET" };</code></pre>
+  <p>含义："我打算让 <code>req.method</code> <em>永远</em>是 <code>"GET"</code>"。它同时禁止之后把 <code>"GUESS"</code> 赋给这个字段——这是类型系统层面的保证，不只是让报错消失。</p>
+</div>
+
+<div class="rule">
+  <span class="label">修法 B · 整个对象 as const</span>
+  <pre><code>const req = { url: "https://example.com", method: "GET" } as const;</code></pre>
+  <p>含义：把整个对象转成字面量类型（属性同时变只读）。官方文档说 <code>as const</code> 就像类型系统里的 <code>const</code>，确保所有属性都被赋予字面量类型，而不是 <code>string</code> / <code>number</code> 这种更宽的版本。</p>
+</div>
+
+<p>还有第三种写法，虽然能过，但不是本课想训练的动作：<code>handleRequest(req.url, req.method as "GET")</code>——它说的是"我知道它此刻是 GET"，并没有阻止它被改成别的值。<strong>它是把报错按住，不是把问题修好。</strong></p>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">选择</p>
+  <p class="quiz-prompt">你想让整个配置对象的所有属性都保留字面量类型（例如主题里的 <code>mode: "dark"</code>、<code>size: "lg"</code>），该用哪种写法？</p>
+  <ol class="quiz-options">
+    <li><button type="button">as string</button></li>
+    <li><button type="button">as unknown</button></li>
+    <li><button type="button">as const</button></li>
+    <li><button type="button">as any</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>as const</code> 一次作用于整个对象；<code>as string</code> 反而更宽，<code>as any</code> 直接放弃检查。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>推断看位置，不看值：<code>const</code> 保留字面量，<code>let</code> 与对象属性一律拓宽。</strong>下次再遇到"我明明写的是 X，它却说是 Y"的报错，先问一句：<em>这个 Y 是被从哪个位置推断出来的？</em></p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>打开 <a href="https://www.typescriptlang.org/play">TypeScript Playground</a>，把开头那段报错代码贴进去，把鼠标悬停在 <code>req</code> 和 <code>req.method</code> 上看推断结果。然后分别试修法 A 和修法 B，观察悬停类型的变化——尤其是 <code>as const</code> 之后属性上的 <code>readonly</code>。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://www.typescriptlang.org/docs/handbook/type-inference.html">¹ 官方 Handbook: Type Inference</a>——推断的落点、best common type、contextual typing。</li>
+  <li><a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-types">² Everyday Types: Literal Types</a>——<code>let</code> vs <code>const</code> 的官方解释。</li>
+  <li><a href="https://www.typescriptlang.org/docs/handbook/2/everyday-types.html#literal-inference">³ Everyday Types: Literal Inference</a>——对象属性拓宽与两种修法。</li>
+  <li>速查表：<a href="../reference/inference-cheatsheet.html#widening">推断速查 · 拓宽规则</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 2 课预告：泛型调用时类型参数是怎么被推断出来的——为什么 <code>T</code> 有时是字面量，有时是 <code>string</code>，有时是联合。</li>
+  <li>复习：本节速查表 <a href="../reference/inference-cheatsheet.html">inference-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把报错原文和你觉得"应该是什么类型"贴给这个工作区的 agent，我会帮你定位那个类型是<em>从哪一步</em>被推断出来的。也可以直接让我出更多同类小题来练。</p>
+</div>
+
+<footer>TypeScript 类型推断 · 第 1 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+</body>
+</html>

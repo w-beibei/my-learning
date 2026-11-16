@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>速查表 · 前端横向知识（构建 / 后端 / 网络运维）</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>速查表 · 前端横向知识</h1>
+<p class="meta">压缩版规则，用于快速回看。随课程推进更新。</p>
+
+<h2 id="end-to-end-map">端到端全链路地图</h2>
+
+<p><strong>先定段，再谈因。</strong>任何联调/排查，第一件事不是猜原因，而是回答"这是哪一段的事"。</p>
+
+<pre><code>一次请求：浏览器 → DNS → CDN → 网关/反向代理 → 后端服务 → 数据库/缓存 → 原路返回
+一段代码：源码 → 构建/打包 → 产物(dist) → 部署 → 浏览器加载（+ 浏览器缓存）</code></pre>
+
+<p><strong>段名 → 管什么 → 出错现象：</strong></p>
+<pre><code>DNS            域名换 IP            解析失败 / 访问不了
+CDN            静态资源加速          图片 JS 加载慢 / 加载不到
+网关/反向代理   统一入口(转发/限流/鉴权)  502 / 504 / 403
+后端服务        业务逻辑             接口报错 / 数据错
+数据库/缓存     存数据              数据不对 / 改了没生效
+构建/发布       源码变线上产物        "本地好好的，线上不行"</code></pre>
+
+<p><strong>高频症状 → 段落：</strong></p>
+<ul>
+  <li>"我本地好好的，线上不行" → 构建/发布/环境 或 缓存</li>
+  <li>"接口 502 / 504" → 网关 或 后端服务（不是前端代码问题）</li>
+  <li>"数据不对 / 改了没生效" → 缓存 或 数据库</li>
+  <li>"跨域报错" → 网络 / CORS（浏览器拦下，配置在服务端或网关）</li>
+</ul>
+
+<h2 id="build">构建与产物</h2>
+
+<p><strong>线上跑的不是你的源码，而是"构建那一刻的产物"：某个 commit + 某套配置 + 某个环境。</strong>本地是 dev、线上是 prod，两套东西不能互相证明。</p>
+
+<pre><code>源码(src/) → 构建/打包(Vite/Webpack) → 产物(dist/) → 部署 → 浏览器
+构建做的事：模块打包 · 语法转译(TS→JS) · 资源处理 · 压缩 · tree-shaking
+            · 代码分割 · 文件名加 hash · 生成 source map</code></pre>
+
+<table class="archive">
+  <thead><tr><th></th><th>开发 dev</th><th>生产 prod</th></tr></thead>
+  <tbody>
+    <tr><td>命令</td><td>vite dev / webpack serve</td><td>vite build / webpack --mode production</td></tr>
+    <tr><td>产物</td><td>不打包，按需请求模块</td><td>打包成 bundle，产出 dist/</td></tr>
+    <tr><td>取向</td><td>启动快、HMR 快（给开发者）</td><td>体积小、加载快（给用户）</td></tr>
+  </tbody>
+</table>
+
+<p><strong>"本地好好的、线上不行"六条高频原因：</strong></p>
+<ol>
+  <li>环境变量没进构建（构建时写死，改运行时变量要重新 build）</li>
+  <li>文件大小写（Windows 不敏感、Linux 敏感）</li>
+  <li>依赖装错位置（运行时用的包放进了 devDependencies）</li>
+  <li>缓存 / CDN 没刷（index.html 缓存了旧引用）</li>
+  <li>构建环境不同（Node / lockfile 不一致导致依赖漂移）</li>
+  <li>资源路径（public/ 与 base 配置，子路径部署 404）</li>
+</ol>
+
+<p><strong>排查顺序：</strong>先对齐产物版本（commit / 构建时间）→ 看构建日志 → 按上面 1–6 逐条排。</p>
+
+<h2>来源</h2>
+<ul>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Learn/Tools_and_testing/Understanding_client-side_tools/Overview">MDN: 前端工具链概览</a></li>
+  <li><a href="https://cn.vitejs.dev/guide/why.html">Vite: 为什么要用 Vite</a></li>
+  <li><a href="https://cn.vitejs.dev/guide/env-and-mode.html">Vite: 环境变量与模式</a></li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Learn/Getting_started_with_the_web/How_the_Web_works">MDN: How the web works</a></li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Learn/Common_questions/Web_mechanics/What_is_a_web_server">MDN: What is a web server?</a></li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Overview">MDN: HTTP 概览</a></li>
+</ul>
+
+<footer><a href="../lessons/0002-what-is-build.html">← 回到第 2 课 · 构建/打包</a> · <a href="../lessons/0001-end-to-end-map.html">第 1 课 · 全链路地图</a></footer>
+
+</body>
+</html>

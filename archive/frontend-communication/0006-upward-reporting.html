@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>第 6 课 · 向上汇报：帮领导做决策，不是讲过程</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>向上汇报：帮领导做决策，不是讲过程</h1>
+<p class="meta">第 6 课 · 10–15 分钟 · 目标：用"结论 + 进度/风险/诉求"让领导快速拍板</p>
+
+<p class="lede">向上汇报是第 1 课"结论先行"最典型的应用场景，但多了一个关键点：<strong>领导要的不是你的过程，是"决策点"</strong>。这一课把汇报拆成四段——结论、进度、风险、诉求。</p>
+
+<h2>先看一段"流水账式"汇报</h2>
+
+<pre><code>"领导，我这周主要在弄支付页的优化，然后顺便看了下订单接口，
+发现返回数据有点大，然后又去和合作方对了下 UI 规范的事，
+发现我们两边组件库版本不一样，他们是 Vue2、我们是 Vue3，没法合并……"</code></pre>
+
+<p>这段话信息不少，但领导听完只有一个感受：<strong>"所以你要我做什么？"</strong>——因为你给的全是<em>过程</em>，没有一个<em>决策点</em>。</p>
+
+<h2>核心认知：向上汇报是"帮领导做决策"</h2>
+
+<p>向上汇报的关键，是以"结论先行 + 数据支撑 + 明确诉求"的结构，迅速对齐管理者关注点。<a href="https://docs.pingcode.com/insights/og4hxfu9vf8bkppjjhg6a6em">¹</a>领导一天要处理十几份汇报，<strong>没空听你的流水账，只想快速知道：这事怎么样了？有没有问题？需要我做什么？</strong></p>
+
+<div class="callout">
+  <p><strong>所以你的汇报要能回答三个问题：到哪了（进度）、会不会出事（风险）、要我做什么（诉求）。</strong>其余细节，领导问了再展开。</p>
+</div>
+
+<h2>四段结构：结论 → 进度 → 风险 → 诉求</h2>
+
+<div class="rule">
+  <span class="label">结论 Conclusion</span>
+  <p>第一句说清"要领导知道/决定什么"。这是第 1 课的结论先行。</p>
+</div>
+<div class="rule">
+  <span class="label">进度 Progress</span>
+  <p>完成了什么、到什么阶段。<strong>一句话带过</strong>，别列流水账。</p>
+</div>
+<div class="rule">
+  <span class="label">风险 Risk</span>
+  <p>哪里卡住、可能出什么问题。<strong>提前预警 + 说影响</strong>，别等出事了才报。</p>
+</div>
+<div class="rule">
+  <span class="label">诉求 Ask</span>
+  <p>要领导具体做什么：拍板 / 给资源 / 协调。<strong>要具体</strong>，让领导能直接行动。</p>
+</div>
+
+<h2>用你的真实场景改一遍</h2>
+
+<pre><code>"领导，结论先行：合分支这事卡住了，需要你帮忙拍个板。
+
+① 进度：支付页优化已完成 80%，本周能上。
+② 风险：和合作方合分支时发现，他们 Vue2 组件库、我们 Vue3，
+   两套无法直接合并——硬合并等于重写一半代码。
+③ 诉求：想请你和合作方产品对齐一下，本周五前定：
+   是统一技术栈（合作方迁 Vue3，约 X 周），还是先各自开发约定边界。
+   技术侧倾向后者。"</code></pre>
+
+<p>四句话，领导全懂了：到哪了、卡在哪、要我做什么、什么时候要。<strong>尤其"风险"和"诉求"——这是流水账汇报最容易漏的两段。</strong></p>
+
+<h2>两个最容易踩的坑</h2>
+
+<div class="rule">
+  <span class="label">坑 1 · 风险不提前说</span>
+  <p>很多人"闷头做，出事了才报"。领导最恨的是"你早说啊"。<strong>风险要在还能补救的时候说</strong>，并附上"影响 + 你打算怎么办"，这样领导才有得决策。</p>
+</div>
+<div class="rule">
+  <span class="label">坑 2 · 诉求太模糊</span>
+  <p>"希望领导多关注"是废话，领导没法行动。<strong>诉求要具体到"谁、做什么、什么时候"</strong>，比如"请协调合作方产品，周五前定统一还是各自开发"。</p>
+</div>
+
+<h2>练习：先判断，再点</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 1</p>
+  <p class="quiz-prompt">向上汇报的核心目的是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">详细讲清我做了什么，让领导了解过程</button></li>
+    <li><button type="button">帮领导快速做决策，对齐关注点</button></li>
+    <li><button type="button">展示我的工作量和辛苦</button></li>
+    <li><button type="button">把技术细节讲透</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>向上汇报是"帮领导决策"，不是"讲过程"。细节领导问了再展开。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 2</p>
+  <p class="quiz-prompt">汇报的"结论"里，应该放什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">这周做了 A、B、C 三件事的流水账</button></li>
+    <li><button type="button">一句结论 + 要领导知道/决定什么</button></li>
+    <li><button type="button">从项目背景开始慢慢讲</button></li>
+    <li><button type="button">把每个技术细节都展开</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>结论 = 一句"要领导知道/决定什么"（结论先行）。流水账和背景细节都要砍掉或后置。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 3</p>
+  <p class="quiz-prompt">关于风险，正确的做法是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">等出事了再告诉领导</button></li>
+    <li><button type="button">提前说，并说明影响和应对</button></li>
+    <li><button type="button">风险自己扛，不用上报</button></li>
+    <li><button type="button">只在周报里顺带提一句</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>风险要在还能补救时提前预警，附上"影响 + 应对"，领导才有得决策。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">识别 4</p>
+  <p class="quiz-prompt">哪个"诉求"能让领导直接拍板？</p>
+  <ol class="quiz-options">
+    <li><button type="button">希望领导多关注一下这个事</button></li>
+    <li><button type="button">请协调合作方产品，周五前定：统一技术栈 or 各自开发</button></li>
+    <li><button type="button">这个事挺麻烦的</button></li>
+    <li><button type="button">我尽力而为</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>诉求要具体到"谁、做什么、什么时候"；"多关注""挺麻烦"都是无法行动的模糊诉求。</p>
+</div>
+
+<h2>本课的一句话</h2>
+
+<div class="callout">
+  <p><strong>领导要的是决策点，不是流水账。</strong>汇报就四段：结论（要他知道/决定什么）→ 进度（到哪了）→ 风险（会不会出事，提前说 + 说影响）→ 诉求（具体要我做什么）。</p>
+</div>
+
+<h2>动手 2 分钟</h2>
+<p>把你这周的工作，用四段结构写成一条给领导的汇报：</p>
+<ol>
+  <li><strong>结论</strong>：一句"要领导知道/决定什么"。</li>
+  <li><strong>进度</strong>：一句话"到哪了"。</li>
+  <li><strong>风险</strong>：一个"可能出问题"的地方 + 影响。</li>
+  <li><strong>诉求</strong>：一句"请谁、做什么、什么时候"。</li>
+</ol>
+<p>写完贴给这个工作区的 agent，我帮你看"诉求"够不够具体、"风险"有没有提前说。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://docs.pingcode.com/insights/og4hxfu9vf8bkppjjhg6a6em">¹ 如何向上汇报工作（PingCode）</a>——"结论先行 + 数据支撑 + 明确诉求"的结构。</li>
+  <li><a href="https://blog.csdn.net/RickyIT/article/details/161936746">BLUF（Bottom Line Up Front）结论前置</a>——向上汇报"第一句必须是结论"的通用原则。</li>
+  <li>速查表：<a href="../reference/communication-cheatsheet.html#upward">沟通速查 · 向上汇报</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>到这里，你当初选的四个场景已全部覆盖。建议下一步：<strong>拿一个真实场景综合实战</strong>，把这些框架串起来练一次，我再针对性查漏。</li>
+  <li>复习总览：<a href="../reference/communication-cheatsheet.html">communication-cheatsheet.html</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住了就问我。</strong>把你最近要跟领导汇报的一件事原样发我，我帮你写成"结论 + 进度/风险/诉求"四段。也可以让我出更多"模糊诉求 → 具体诉求"的改写题。</p>
+</div>
+
+<footer>前端工作沟通表达 · 第 6 课 · 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+</body>
+</html>
