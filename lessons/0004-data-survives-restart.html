@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1 · 第 1 课 · 让数据活过重启</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>让数据活过重启</h1>
+<p class="meta">阶段 1 · 第 1 课（总第 4 课）· 约 25 分钟 · 目标：POST 存一条数据，杀掉服务再启动，GET 还能查到它</p>
+
+<p class="lede">上一课你的程序是个"复读机"：不管问什么，回答的都是代码里写死的那句话。这一课它开始<strong>记事</strong>——你把数据交给它，它记住，关机也不忘。这是后端真正的分水岭。</p>
+
+<div class="callout">
+  <p><strong>本课可以分两次做。</strong>做到"第 3 步"就能停（写完了接口），下次回来做"第 4 步"（重启验证）。忙的时候就按这个断点停，不会烂尾。</p>
+</div>
+
+<h2>第 0 步 · 先修你代码里的一个真 bug（3 分钟）</h2>
+
+<p>你的 <code>/health</code> 现在返回这个：</p>
+
+<pre><code>{"ok":"true"}
+<span class="err">↑ 注意引号：这是字符串 "true"，不是布尔值 true</span></code></pre>
+
+<p>把 <code>"true"</code> 改成 <code>True</code>（Python 里 <code>True</code> 会被翻译成 JSON 的 <code>true</code>，不带引号）：</p>
+
+<pre><code>@app.get("/health")
+def health():
+    return {"ok": True}</code></pre>
+
+<p>改完再 curl 一次，应该看到 <code>{"ok":true}</code>。</p>
+
+<p><strong>为什么这不是吹毛求疵</strong>：前端如果写 <code>if (data.ok === true)</code>，字符串 <code>"true"</code> 会让它永远判断失败。更坑的是——<code>"false"</code> 在 JavaScript 里也是<strong>真值</strong>，所以当你想用 <code>ok</code> 表示"服务挂了"时，你的判断永远不会真的关掉。类型错了，逻辑就永远对不上，而且很难查，因为两边"看起来"都是 true。</p>
+
+<h2>第 0.5 步 · 存档，顺便别把垃圾存进去（2 分钟）</h2>
+
+<p>你现在有能跑的东西了，值得存一版。但先看一眼你的仓库现状：</p>
+
+<pre><code>$ git status --short
+ M __pycache__/app.cpython-312.pyc
+ M app.py</code></pre>
+
+<p><code>__pycache__</code> 是 Python 的编译缓存，每次运行都会变——它不该进仓库（会让 diff 变噪音、会冲突、会占体积）。先让 Git 忘掉它，再永远忽略它：</p>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+printf '__pycache__/\n.venv/\n*.db\n' &gt; .gitignore
+git rm -r --cached __pycache__
+git add -A
+git commit -m "阶段0: 第一个后端接口跑通"</code></pre>
+
+<p><code>.gitignore</code> 里为什么要写 <code>*.db</code>？因为下一步就要生成数据库文件了——那是<strong>运行时数据</strong>，不是代码，不该提交。</p>
+
+<h2>只学一个概念：数据库 = 一个文件 + 一套读写规矩</h2>
+
+<p>你可能会以为"数据库"是个要安装、要启动、要配置的大家伙。这个阶段<strong>不是</strong>。你现在需要的数据库，就是一个文件。</p>
+
+<div class="rule">
+  <span class="label">数据库 · database（本课版本）</span>
+  <p>一个文件，里面按"表"组织数据，你用 SQL 这种固定句式去读写它。<strong>它和你熟悉的内存变量（字典、数组）唯一的关键差别是：进程死了，它还在。</strong>上一课你亲手按 Ctrl+C 杀过进程——内存里的东西那一刻全没了，文件里的不会。</p>
+</div>
+
+<p>两个词就够用：</p>
+
+<ul>
+  <li><strong>表（table）</strong>＝ 一张 Excel 表。有固定列（字段），一行是一条记录。</li>
+  <li><strong>SQL</strong> ＝ 跟它说话的四句话：建表 <code>CREATE</code>、插入 <code>INSERT</code>、查询 <code>SELECT</code>、删除 <code>DELETE</code>。就这四句，今天用前三句。</li>
+</ul>
+
+<p>本课用的是 <strong>SQLite</strong>：Python 自带、零安装、整个库就是 <code>repopal.db</code> 一个文件。先用它把逻辑跑通，下一课再原样搬到招聘要求里的 MySQL 上——那时你会很轻松，因为 SQL 是同一套。</p>
+
+<h2>动手（12 分钟）</h2>
+
+<p>全部改动都在 <code>app.py</code> 里，一共四块。<strong>照抄就行，抄完我给你逐行解释。</strong></p>
+
+<h3>第 1 步 · 加三个 import 和两个函数</h3>
+
+<pre><code>import sqlite3
+from datetime import datetime
+
+from fastapi import FastAPI
+from pydantic import BaseModel
+
+app = FastAPI()
+DB = "repopal.db"
+
+
+def get_conn():
+    conn = sqlite3.connect(DB)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    with get_conn() as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS items (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                created_at TEXT NOT NULL
+            )
+        """)
+
+
+init_db()</code></pre>
+
+<p>逐行说人话：</p>
+
+<ul>
+  <li><code>DB = "repopal.db"</code>：库文件放在哪。<strong>相对路径</strong>——它跟着"你在哪个目录启动服务"走，而不是跟着代码文件走。这点很重要，后面有个排错专门讲它。</li>
+  <li><code>sqlite3.connect(DB)</code>：连上库；<strong>文件不存在就自动创建一个</strong>，所以不用提前建文件。</li>
+  <li><code>row_factory = sqlite3.Row</code>：让查出来的行能当字典用（<code>row["name"]</code>），否则你拿到的是普通元组，只能按下标取。</li>
+  <li><code>CREATE TABLE IF NOT EXISTS</code>：建表，重复执行不会报错。所以放在启动时跑一次，永远安全。</li>
+  <li><code>id INTEGER PRIMARY KEY AUTOINCREMENT</code>：自增主键，不用你管，插一条自己加一。</li>
+  <li><code>init_db()</code> 写在模块级别（不在函数里）：<strong>服务一启动就建表</strong>。</li>
+</ul>
+
+<h3>第 2 步 · 加"存一条"的接口</h3>
+
+<pre><code>class ItemIn(BaseModel):
+    name: str
+
+
+@app.post("/items")
+def create_item(item: ItemIn):
+    with get_conn() as conn:
+        cur = conn.execute(
+            "INSERT INTO items (name, created_at) VALUES (?, ?)",
+            (item.name, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+        )
+        return {"id": cur.lastrowid, "name": item.name}</code></pre>
+
+<ul>
+  <li><code>ItemIn(BaseModel)</code>：声明"请求体长这样"。前端传来的 JSON 会自动变成 <code>item.name</code>。</li>
+  <li><code>?</code> 占位符：<strong>永远别用字符串拼接 SQL</strong>。用 <code>?</code> 传参是防注入的标准做法，也是面试常问。</li>
+  <li><code>with get_conn() as conn:</code>：这个写法会在块结束时<strong>自动提交</strong>。手动管理连接时，你必须自己 <code>conn.commit()</code>，否则数据不落盘——这是新手最常见的"数据没存进去却不报错"。</li>
+  <li><code>cur.lastrowid</code>：刚插入那条的自增 id。</li>
+</ul>
+
+<h3>第 3 步 · 加"查全部"的接口</h3>
+
+<pre><code>@app.get("/items")
+def list_items():
+    with get_conn() as conn:
+        rows = conn.execute(
+            "SELECT id, name, created_at FROM items ORDER BY id DESC"
+        ).fetchall()
+        return [dict(r) for r in rows]</code></pre>
+
+<p>停下来看一眼终端——<code>--reload</code> 应该已经自动重启了服务。到这儿可以收工。</p>
+
+<h3>第 4 步 · 验证"活过重启"（本课的核心）</h3>
+
+<p>先存一条（<strong>用英文，原因见排错第 3 条</strong>）：</p>
+
+<pre><code>curl -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name":"first-project"}'</code></pre>
+
+<p>应该返回：</p>
+
+<pre><code>{"id":1,"name":"first-project"}</code></pre>
+
+<p>再查：</p>
+
+<pre><code>curl http://127.0.0.1:8000/items</code></pre>
+
+<pre><code>[{"id":1,"name":"first-project","created_at":"2026-11-16 18:02:11"}]</code></pre>
+
+<p>现在是关键动作——<strong>把服务停掉（Ctrl+C），再重新启动，再查一次</strong>：</p>
+
+<pre><code>curl http://127.0.0.1:8000/items</code></pre>
+
+<p><strong>数据还在。</strong>你刚刚完成了这一课的全部目的：数据和代码分家了。</p>
+
+<p>顺手看一眼那个文件：</p>
+
+<pre><code>$ ls -lh repopal.db
+-rw-r--r-- 1 you 197121 12K Nov 16 18:02 repopal.db</code></pre>
+
+<p>12 KB，就是你的全部数据。想更直观一点，可以绕过接口直接开库看（这招排查时很管用）：</p>
+
+<pre><code>uv run python -c "import sqlite3; print(sqlite3.connect('repopal.db').execute('select * from items').fetchall())"</code></pre>
+
+<h2>自测：三题</h2>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt">上一课杀掉进程后接口打不开，这一课杀掉进程后数据还在。差别在哪？</p>
+  <ol class="quiz-options">
+    <li><button type="button">这一课给接口加了永久的缓存</button></li>
+    <li><button type="button">这一课换了更稳定的启动方式</button></li>
+    <li><button type="button">数据写进了文件，不在进程内存里</button></li>
+    <li><button type="button">数据库会自动把服务重新拉起来</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>进程内存随进程一起消失，文件不会。数据库的本质就是"把数据放到进程之外"——这也是为什么后端服务可以随便重启、随便换机器，只要那个库还在。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">读报错</p>
+  <p class="quiz-prompt">POST 时少传了 <code>name</code>，接口返回 422 和一段 <code>Field required</code>。这段是谁产生的？</p>
+  <ol class="quiz-options">
+    <li><button type="button">数据库拒绝了这条不合规的插入</button></li>
+    <li><button type="button">框架按你的类型声明提前拦住了</button></li>
+    <li><button type="button">浏览器发现字段缺失后拦下来的</button></li>
+    <li><button type="button">终端里的 curl 自己生成的一段提示</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>你在 <code>ItemIn</code> 里写了 <code>name: str</code>，框架就替你做了校验：请求还没进你的函数就被拦下，返回 422（请求格式对，但内容不合格）。<strong>校验写声明，不写 if</strong>——这是后端接口质量的一半。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">重启后 <code>GET /items</code> 返回空数组，但库文件明明有数据。先查什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">两次启动时所在的目录是否相同</button></li>
+    <li><button type="button">数据库是不是需要重新初始化</button></li>
+    <li><button type="button">浏览器是不是缓存了旧的结果</button></li>
+    <li><button type="button">8000 端口是不是被别的程序占了</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>DB = "repopal.db"</code> 是相对路径，它的真实位置取决于"你在哪个目录敲的启动命令"。在 <code>projects/repopal</code> 里启动和在上一层目录启动，连的是两个不同的库文件——各自都是空的。查法：<code>ls -l repopal.db</code> 看文件是不是在预期位置。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">报错 · no such table: items</span>
+  <p>建表没跑。检查 <code>init_db()</code> 是不是写在模块顶层（不在别的函数里），以及终端有没有在启动时报错被 <code>--reload</code> 刷掉了——往上翻。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 数据没存进去，但接口返回 200</span>
+  <p>少了提交。<code>with get_conn() as conn:</code> 会自动提交，但你如果改成手动 <code>conn = get_conn()</code>，就必须自己写 <code>conn.commit()</code>。这是"看起来成功、其实没落盘"的头号原因。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · There was an error parsing the body（400）</span>
+  <p>多半是 curl 里塞了中文，Windows 终端把字节搞坏了，<strong>不是代码的锅</strong>。两个办法：先用英文名测；或者把 body 写进文件再传——<code>printf '{"name":"中文"}' &gt; body.json</code> 然后 <code>curl --data-binary @body.json ...</code>。</p>
+</div>
+
+<h2>小挑战（约 5 分钟）</h2>
+
+<p>加一个删除接口 <code>DELETE /items/{id}</code>，返回 <code>{"deleted": id}</code>。要点两个：</p>
+
+<ul>
+  <li>路径里的 <code>{id}</code> 是<strong>路径参数</strong>，函数签名写成 <code>def delete_item(id: int)</code> 就能直接拿到。</li>
+  <li>SQL 是 <code>DELETE FROM items WHERE id = ?</code>，返回值里看 <code>cur.rowcount</code> 判断到底删掉了没有（删 0 条时应该告诉对方"不存在"）。</li>
+</ul>
+
+<p>验证：<code>curl -X DELETE http://127.0.0.1:8000/items/1</code>，再 <code>curl .../items</code> 看它没了。</p>
+
+<div class="callout">
+  <p><strong>账本更新：</strong>现在你有了 进程 + 端口 + 路由 + <strong>持久化数据</strong>。这已经是"能用的后端"的最小形态了。阶段 2 要加的大模型、阶段 3 要加的队列，都是挂在这四样东西上，骨架不会再变。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/body/">FastAPI: 请求体</a>——<code>BaseModel</code> 声明与 422 校验的官方说明。</li>
+  <li><a href="https://docs.python.org/zh-cn/3/library/sqlite3.html">Python 官方文档：sqlite3</a>——<code>connect</code>、<code>execute</code>、连接上下文自动提交的规则都在这。</li>
+  <li><a href="https://www.sqlite.org/lang.html">SQLite: SQL 语法</a>——<code>CREATE / INSERT / SELECT / DELETE</code> 四句的权威定义。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 5 课预告：把 SQLite <strong>换成 MySQL</strong>（招聘 JD 里写的就是它），你会发现只改了"连接方式"，SQL 一句没变；然后用你自己的前端页面来调这套接口。</li>
+  <li>复习：<a href="0003-first-backend-process.html">第 1 课 · 让一个后端程序活在你电脑上</a>。</li>
+  <li>进度对照：<a href="../CURRICULUM.md">CURRICULUM.md</a> 阶段 1。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>跑完告诉我两件事：</strong>重启后数据还在吗？小挑战的 DELETE 通了吗？把 <code>curl</code> 的输出贴给我（一行就够），我确认后开第 5 课。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1 第 1 课（总第 4 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

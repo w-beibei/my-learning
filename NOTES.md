@@ -23,7 +23,9 @@
 ## 节奏与外部条件
 - 用户每周时间不确定（忙时无、闲时一天 2 小时）→ 课程单位从"周"改为"原子课"，配忙闲两档与"必做/加餐"分级，见 `CURRICULUM.md` 第五节。
 - **暂无模型 API Key** → 阶段 2 先用本地"假模型"（逐字吐词的函数）打通 SSE 全链路，拿到 Key 只改配置。不要在课上假设他有 Key。
-- 进度：lesson `0003-first-backend-process.html`（阶段 0 第 1 课）已出，待用户跑通并完成 `/health` 小挑战后开第 2 课。
+- 进度：lesson `0003-first-backend-process.html`（阶段 0 第 1 课）已完成——用户跑通 `/hello` + `/health`，实测 `{"ok":"true"}`（字符串，不是布尔）。lesson `0004-data-survives-restart.html`（阶段 1 第 1 课，SQLite 持久化）已出，待用户完成重启验证与 DELETE 小挑战。
+- 已实测第 4 课代码可用（临时目录验证后已清理）：`POST /items` → `{"id":1,...}`；重启进程后库里数据仍在；少传字段返回 422。注意两个真实坑已写进课里——`DB="repopal.db"` 是相对路径（跟启动目录走）、Windows 终端用 curl 传中文 body 会 400（改用 `--data-binary @body.json`）。
+- 仓库现状（供后续课用）：`my-learning` 是一个 git 仓库，`projects/repopal/__pycache__/*.pyc` 曾被提交，已在第 4 课教 `.gitignore` + `git rm -r --cached` 清理。
 
 ## 归档：旧主线（2026-09-29 → 2026-11-16，停止推进）
 - 主线曾从「前端工作沟通表达」切换到「前端横向知识：构建 · 后端 · 网络运维」（2026-09-29），沟通课内容归档在 `archive/frontend-communication/`。
