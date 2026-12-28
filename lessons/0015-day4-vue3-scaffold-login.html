@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 4B · Vue3 脚手架 + 登录页连后端</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Day 4B：Vue3 脚手架 + 登录页连上后端</h1>
+<p class="meta">阶段 1.5 · Day 4 · 项目实操 2 下半场 · 目标：在 <code>projects/repopal/admin/</code> 建 Vue3 + Vite + Element Plus + axios + vue-router 项目；配 Vite 代理；写 axios 封装和路由守卫；<code>/login</code> 真实登录成功跳占位页 <code>/items</code></p>
+
+<p class="lede">今天下午第一次让浏览器页面对接你自己的后端。关键只有一条链路：<strong>登录页 → axios 带 token → Vite proxy（同源 5173）→ uvicorn 8000 → <code>POST /login</code> → 存 token → 跳 <code>/items</code></strong>。项目由你借助 AI 搭，按下面的清单和验收命令自查；<code>/items</code> 今天只做占位，真正的列表页留到 Day 5。</p>
+
+<h2>今天要做的 5 件事</h2>
+
+<ol>
+  <li><strong>建脚手架并装依赖</strong>（在 <code>projects/repopal</code> 下执行）：
+<pre><code>pnpm create vite admin --template vue
+cd admin
+pnpm install
+pnpm add element-plus axios vue-router</code></pre>
+    建完先 <code>pnpm dev</code> 确认默认页能打开，再删掉用不到的默认示例（<code>HelloWorld.vue</code>、默认样式等），把 <code>main.js</code> / <code>App.vue</code> 清成最小骨架。</li>
+  <li><strong>配 Vite 代理</strong>：<code>vite.config.js</code> 的 <code>server.proxy</code> 把 <code>/api</code> 转发到 <code>http://127.0.0.1:8000</code>，并用 <code>rewrite</code> 去掉 <code>/api</code> 前缀（后端路由没有 <code>/api</code>）：
+<pre><code>server: {
+  proxy: {
+    '/api': {
+      target: 'http://127.0.0.1:8000',
+      rewrite: (p) => p.replace(/^\/api/, ''),
+    },
+  },
+},</code></pre></li>
+  <li><strong>写 <code>src/api/http.js</code></strong>：<code>axios.create({ baseURL: '/api', timeout: 10000 })</code>；
+    <ul>
+      <li>请求拦截器：从 localStorage 读 token，有就加 <code>Authorization: Bearer &lt;token&gt;</code>；</li>
+      <li>响应拦截器（失败分支）：把后端 <code>detail</code> 统一转成可读文字（字符串直接用；数组是 422 校验错误，取每条 <code>msg</code> 拼起来）；业务里直接拿到 <code>error.message</code> 即可用；</li>
+      <li>遇到 401：清掉 localStorage 的 token/username 并跳 <code>/login</code>——<strong>注意 <code>/login</code> 接口自己输错密码也会返回 401</strong>，别让它在登录页上把错误文案吞掉或引发无意义跳转，建议当前已在 <code>/login</code> 或请求地址是 <code>/login</code> 时只报错不跳转。</li>
+    </ul>
+  </li>
+  <li><strong>配路由与守卫</strong>：<code>src/router/index.js</code> 用 <code>createRouter</code> + <code>createWebHistory</code>，路由：<code>/login</code> → 登录页、<code>/items</code> → 占位页（<code>meta: { requiresAuth: true }</code>）、<code>/</code> 重定向到 <code>/items</code>。全局前置守卫 <code>beforeEach</code>：去需要登录的页面且 localStorage 没 token → 跳 <code>/login</code>；有 token 访问 <code>/login</code> 可以直接放行或跳 <code>/items</code>（二选一即可）。</li>
+  <li><strong>写登录页 + 占位页</strong>：
+    <ul>
+      <li><code>src/views/Login.vue</code>：<code>el-form</code> + <code>el-input</code>（用户名、密码 <code>type="password" show-password</code>）+ <code>el-button</code>（loading、支持回车提交）；基础校验（如用户名不能为空，自己加一条文案）；提交调 <code>POST /login</code>，成功后把 <code>token</code>、<code>username</code> 存 localStorage，<code>ElMessage.success</code>，<code>router.push('/items')</code>；失败把后端错误文案显示出来（<code>ElMessage.error</code> 或页内提示）。</li>
+      <li><code>src/views/Items.vue</code>（占位）：显示当前用户名（读 localStorage）+ 一个「退出」按钮（清 token 跳 <code>/login</code>），表格留到 Day 5。</li>
+      <li><code>src/main.js</code>：引入 <code>ElementPlus</code> 和 <code>element-plus/dist/index.css</code>，<code>use(ElementPlus)</code>、<code>use(router)</code>；<code>App.vue</code> 只放 <code>&lt;router-view /&gt;</code>。</li>
+    </ul>
+  </li>
+</ol>
+
+<h2>关键点 · 为什么这样配</h2>
+
+<ul>
+  <li><strong>Vite proxy 让开发期没有 CORS</strong>：浏览器只访问 <code>http://localhost:5173/api/login</code>（同源），Vite 在服务器端把请求转给 <code>http://127.0.0.1:8000/login</code>。所以 Network 里看不到 OPTIONS 预检，后端的 CORS 中间件这次也不需要改。<strong>改 <code>vite.config.js</code> 后必须重启 <code>pnpm dev</code></strong> 才生效。</li>
+  <li><strong>axios 实例统一带 token</strong>：登录页、Day 5 的列表页都走同一个 <code>http.js</code>，token 只在这里加一次；401 也只在这里拦截一次——页面代码不用到处写"失败了怎么办"。</li>
+  <li><strong>两种 <code>detail</code> 形态</strong>：401 是字符串（如 <code>"用户名或密码错误"</code>）；422 是数组（<code>[{loc, msg, type}, ...]</code>）。拦截器里统一：<code>Array.isArray(detail) ? detail.map(d =&gt; d.msg).join("；") : detail</code>，拿不到 <code>detail</code> 再用 <code>error.message</code>。</li>
+  <li><strong>token 存在哪、谁带上、谁拦截</strong>：存 <code>localStorage</code>（刷新仍在）；每次请求由 <code>http.js</code> 请求拦截器加 Bearer；401 由响应拦截器清 token 并跳登录；路由守卫负责"没登录别进业务页"。</li>
+</ul>
+
+<h2>验收（浏览器逐条过）</h2>
+
+<pre><code># 三个终端 / 窗口
+# 1) Docker Desktop 已开，在 projects/repopal 下：docker compose up -d
+# 2) 后端：uv run uvicorn app:app --port 8000
+# 3) 前端：cd admin && pnpm dev
+
+# 可选：不打开浏览器，先证明代理是通的（期望 401）
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5173/api/items
+# 经代理登录（期望 200 + {"token":..., "username":"admin"}）
+curl -s -X POST http://localhost:5173/api/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}'</code></pre>
+
+<ol>
+  <li>打开 <code>http://localhost:5173/login</code>，输入 <code>admin / admin123</code> → 成功跳到 <code>/items</code> 占位页；</li>
+  <li>输错密码 → 页面提示「用户名或密码错误」（不是 500、不是空白）；</li>
+  <li>DevTools Application → Local Storage 里能看到 <code>token</code> 和 <code>username</code>；刷新页面仍在 <code>/items</code>；</li>
+  <li>手删 localStorage 里的 <code>token</code>，刷新 → 被守卫踢回 <code>/login</code>；</li>
+  <li>Network 面板：登录请求是 <code>POST http://localhost:5173/api/login</code>，状态 200，Response 里有 <code>token</code>，<strong>没有 OPTIONS 预检</strong>；同源（5173）。</li>
+</ol>
+
+<h2>自检点</h2>
+<ol>
+  <li>把登录页标题/按钮文字改成你自己的后台名字（如「RepoPal 管理后台」），并加一条「用户名不能为空」校验，改完浏览器验证；</li>
+  <li>能按顺序说出一次登录经过哪几站：<code>Login.vue</code> → <code>http.js</code> 请求拦截器 → Vite proxy（去掉 <code>/api</code>）→ uvicorn <code>app.py</code>（日志中间件）→ <code>routers/auth.py</code> → <code>db.py</code> → MySQL → 回程；</li>
+  <li>能说清：token 存哪（localStorage）、每次请求谁带上它（请求拦截器）、401 在哪被拦截（响应拦截器）以及路由守卫管什么；</li>
+  <li>终端里能看到后端日志打印了 <code>POST /login 200 ...ms</code>；</li>
+  <li>常见坑：忘记重启 <code>pnpm dev</code>（代理不生效）；<code>rewrite</code> 没写（后端收到 <code>/api/login</code> 变 404）；401 拦截器把登录失败也直接跳走导致看不到错误文案；<code>main.js</code> 忘引 Element Plus 样式（组件没样式）。</li>
+</ol>
+
+<h2 class="sources">参考</h2>
+<ul>
+  <li><a href="https://cn.vitejs.dev/guide/">Vite 中文文档：开始 &amp; 服务器选项 proxy</a></li>
+  <li><a href="https://element-plus.org/zh-CN/guide/quickstart.html">Element Plus：快速开始</a></li>
+  <li><a href="https://axios-http.com/zh/docs/interceptors">axios：拦截器</a>、<a href="https://router.vuejs.org/zh/guide/advanced/navigation-guards.html">Vue Router：导航守卫</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>跑通后把 <code>admin/</code> 里你新建/改动的关键文件（<code>vite.config.js</code>、<code>http.js</code>、<code>router/index.js</code>、<code>Login.vue</code>）+ 验收结果发我 review；过关后开 Day 5 列表页 CRUD。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就把报错最后三行发我</strong>，我按链路告诉你断在哪一站、该查哪一行；别硬扛。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 4B（全局第 15 课）· 工作区：my-learning</footer>
+
+</body>
+</html>

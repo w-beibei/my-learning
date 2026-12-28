@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 2 · 分页搜索与更新接口：让后端撑起后台列表</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>分页搜索与更新接口：让后端撑起后台列表</h1>
+<p class="meta">阶段 1.5 · Day 2 · 流程 B + 动手 C · 约 50 分钟 · 目标：把 <code>GET /items</code> 改成分页 + 搜索 + 返回 <code>{items, total}</code>；给 <code>items</code> 加 <code>done</code> 列；新增 <code>PUT /items/{id}</code>；用 curl 和 MySQL 客户端两边验证</p>
+
+<p class="lede">第 5 天要做的后台列表页，前端只关心两件事：<strong>"第几页、每页几条、搜什么"给后端</strong>，<strong>后端还回这一页的数据和总条数</strong>。今天就把这两个接口（列表、更新）在后端写对，顺便把数据库这一站最常踩的三个坑（忘了 commit、拿 UPDATE 的 rowcount 判 404、LIKE 拼字符串）一次性踩明白。</p>
+
+<h2>先确认在跑 &amp; 看一眼现在的库（2 分钟）</h2>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+docker compose ps
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/docs
+docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "SHOW CREATE TABLE items; SELECT COUNT(*) AS cnt FROM items;"</code></pre>
+
+<p><strong>应该看到</strong>：<code>repopal-mysql</code> 是 Up；<code>200</code>；表里现在有 <code>id / name / created_at</code> 三列和 <code>idx_name</code> 索引，<strong>还没有 <code>done</code> 列</strong>；行数约 10 万（之前 seed 灌的，我这边看到 100003）。</p>
+
+<h2>流程 B · 数据库这一站，只需要记住五步</h2>
+
+<ol>
+  <li><strong>连接</strong>：<code>conn = get_conn()</code>（<code>pymysql.connect(**DB_CONFIG)</code>，连到站 7 的 MySQL）。</li>
+  <li><strong>游标</strong>：<code>with conn.cursor() as cur:</code>（发 SQL 的工具，离开缩进块自动关闭）。</li>
+  <li><strong>执行</strong>：<code>cur.execute(sql, params)</code>（<code>sql</code> 用 <code>%s</code> 占位符，<code>params</code> 是元组或列表，按顺序填值）。</li>
+  <li><strong>提交或取数</strong>：写操作 <code>conn.commit()</code> 才生效；读操作 <code>cur.fetchone()</code> / <code>cur.fetchall()</code> 拿结果；写操作还能看 <code>cur.lastrowid</code> / <code>cur.rowcount</code>。</li>
+  <li><strong>关闭</strong>：游标由 <code>with</code> 关，连接在 <code>finally: conn.close()</code> 里关。</li>
+</ol>
+
+<div class="rule">
+  <span class="label">为什么这里"每个请求新建一条连接"</span>
+  <p>简单、不容易出错、够学习用。真实项目并发上来会换成<strong>连接池</strong>（复用连接，省掉每次几十毫秒的建连时间），但路由函数里的写法不用变——以后只改 <code>get_conn()</code> 的实现。</p>
+</div>
+
+<h2>流程 B · 三个今天一定会碰到的坑</h2>
+
+<h3>坑 1 · 忘了 <code>commit()</code></h3>
+<p>昨天 <code>db_syntax_drill.py</code> 已经亲眼看到了：写操作（INSERT / UPDATE / DELETE）在 MySQL 里默认不自动提交，不 <code>commit()</code>，连接一关就回滚。在接口里，最迷惑的情况是：<strong><code>PUT</code> 忘了 commit，但后面又用同一条连接 <code>SELECT</code> 了一次</strong>——同一条连接能看到自己没提交的修改，所以接口照样返回 200 和"更新后的行"，但别的请求、MySQL 客户端都看不到，连接一关全没了。</p>
+
+<h3>坑 2 · 拿 <code>UPDATE</code> 的 <code>rowcount</code> 判 404（会误判）</h3>
+<p>MySQL 的 <code>UPDATE</code> 返回的 <code>rowcount</code> 是<strong>"真正被改动的行数"</strong>，不是"匹配到的行数"。我在这台库上实测过：</p>
+
+<table class="archive">
+  <tr><th>执行的 UPDATE</th><th><code>cur.rowcount</code></th></tr>
+  <tr><td>把某行的 name 改成和原来<strong>一模一样</strong></td><td>0</td></tr>
+  <tr><td>把某行的 name 改成<strong>不同</strong>的值</td><td>1</td></tr>
+  <tr><td>id 不存在（没匹配到任何行）</td><td>0</td></tr>
+</table>
+
+<p>所以 <code>PUT</code> 如果用 <code>if rowcount == 0: raise 404</code>，用户点"保存"但什么都没改，就会被误判成 404。<strong>正确做法：<code>UPDATE</code> → <code>commit()</code> → 再 <code>SELECT</code> 一次，<code>row is None</code> 才是 404</strong>，否则把查回来的行返回。这也顺便解决了"要返回更新后的行"这件事。<code>DELETE</code> 用 <code>rowcount == 0</code> 判 404 没问题（删了就是删了）。</p>
+
+<h3>坑 3 · <code>LIKE</code> 的模糊条件不能拼字符串</h3>
+
+<pre><code># 对：通配符 % 放进"参数值"里，SQL 里只留 %s 占位符
+cur.execute("SELECT ... WHERE name LIKE %s", (f"%{keyword}%",))
+
+# 错：把 keyword 直接拼进 SQL 字符串
+cur.execute(f"SELECT ... WHERE name LIKE '%{keyword}%'")</code></pre>
+
+<p>如果用户传的 <code>keyword</code> 是 <code>' OR '1'='1</code> 这类内容，拼字符串会改变 SQL 的结构（SQL 注入）；作为参数传，它永远只被当成"一个普通字符串值"。</p>
+
+<h2>流程 B · 分页是怎么算的</h2>
+
+<p>列表接口要分两条 SQL：</p>
+
+<pre><code>-- 1) 总数：不受分页影响，用来给前端算"共几页"
+SELECT COUNT(*) AS total FROM items WHERE name LIKE %s;
+
+-- 2) 当前页的数据：按 id 倒序，跳过 (page-1)*page_size 条，取 page_size 条
+SELECT id, name, done, created_at FROM items WHERE name LIKE %s
+ORDER BY id DESC LIMIT %s OFFSET %s;</code></pre>
+
+<ul>
+  <li><code>page</code> 从 1 开始；<code>offset = (page - 1) * page_size</code>：第 1 页跳过 0 条，第 2 页跳过 <code>page_size</code> 条……</li>
+  <li>两条 SQL 的 <code>WHERE</code> 条件必须<strong>一模一样</strong>（都带 keyword 或都不带），不然 total 和数据对不上。</li>
+  <li><code>LIMIT</code> 和 <code>OFFSET</code> 也走 <code>%s</code> 参数传，别拼进字符串。</li>
+  <li><code>COUNT(*)</code> 只有一个值，用 <code>cur.fetchone()["total"]</code> 取（别名 <code>AS total</code> 让你知道键名）。</li>
+  <li>搜索用 <code>LIKE '%keyword%'</code> 前缀带 <code>%</code> 时<strong>用不上索引</strong>（第 8 课学过：左模糊走不了 B+ 树），10 万行下能接受，知道这个代价即可。</li>
+</ul>
+
+<h2>流程 B · 一个顺手会碰到的"坑"：MySQL 没有真布尔</h2>
+
+<p><code>done</code> 会定义成 <code>TINYINT(1)</code>，存的是 <code>0 / 1</code>。你在 Python 里传 <code>done=True</code>，PyMySQL 会存成 <code>1</code>；但从库里读回来时 JSON 里是 <code>"done": 1</code>，不是 <code>true</code>。<strong>这不是 bug</strong>——先接受它：Day 5 前端展示时把 <code>0/1</code> 转成布尔/文字即可，或者你以后在返回前统一 <code>bool(row["done"])</code>。</p>
+
+<h2>动手 C · 四步（约 30 分钟，先自己写）</h2>
+
+<h3>第 1 步 · 给 <code>items</code> 加 <code>done</code> 列</h3>
+
+<pre><code>docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "ALTER TABLE items ADD COLUMN done TINYINT(1) NOT NULL DEFAULT 0; SHOW CREATE TABLE items;"</code></pre>
+
+<p><strong>应该看到</strong> <code>done tinyint(1) NOT NULL DEFAULT '0'</code>，现有 10 万行的 <code>done</code> 全是 0。<code>ALTER TABLE</code> 是 DDL，MySQL 会隐式提交。</p>
+
+<div class="callout">
+  <p><strong>记一笔：</strong><code>init_db()</code> 里的 <code>CREATE TABLE IF NOT EXISTS</code> 对已存在的表不会生效，所以现在只能靠上面的 <code>ALTER</code> 手动加列。<strong>Day 4 拆 <code>db.py</code> 时要把 <code>done</code> 补进建表语句</strong>，否则别人拿你的代码在空库上启动会缺这一列。</p>
+</div>
+
+<h3>第 2 步 · <code>ItemIn</code> 加 <code>done</code>，<code>POST /items</code> 写入并返回它</h3>
+
+<ul>
+  <li><code>ItemIn</code> 里加一行：<code>done: bool = False</code>（不传默认 false，位置放在 <code>name</code> 后面）。</li>
+  <li><code>create_item</code> 的 INSERT 改成写入三列：<code>INSERT INTO items (name, done, created_at) VALUES (%s, %s, %s)</code>，参数元组跟着加 <code>item.done</code>。</li>
+  <li><code>return</code> 里加上 <code>"done": item.done</code>（返回 JSON 里是 <code>true/false</code>；列表接口从库里读回来是 <code>1/0</code>，先观察到这个不一致，Day 5 统一处理）。</li>
+</ul>
+
+<h3>第 3 步 · 重写 <code>GET /items</code>（分页 + 搜索）</h3>
+
+<p>把原来的 <code>list_items(limit, offset)</code> 改成后台列表接口，要求：</p>
+
+<ul>
+  <li>签名：<code>def list_items(page: int = 1, page_size: int = 10, keyword: str = ""):</code></li>
+  <li>先校验参数，再连数据库（沿用你原来的习惯）：<code>page &lt; 1</code> 或 <code>page_size &lt; 1</code> 或 <code>page_size &gt; 100</code> → <code>raise HTTPException(status_code=422, detail=...)</code>（和原来 limit 校验保持 422 一致）。</li>
+  <li><code>keyword = keyword.strip()</code>；非空时 <code>WHERE name LIKE %s</code>、参数 <code>f"%{keyword}%"</code>；为空时不加 <code>WHERE</code>。</li>
+  <li>先查 <code>SELECT COUNT(*) AS total FROM items {where}</code>，取 <code>total = cur.fetchone()["total"]</code>。</li>
+  <li>再查数据：<code>SELECT id, name, done, created_at FROM items {where} ORDER BY id DESC LIMIT %s OFFSET %s</code>，参数 <code>params + [page_size, (page - 1) * page_size]</code>。</li>
+  <li>返回 <code>{"items": items, "total": total}</code>。</li>
+</ul>
+
+<h3>第 4 步 · 新增 <code>PUT /items/{id}</code></h3>
+
+<ul>
+  <li>装饰器 <code>@app.put("/items/{id}")</code>；函数 <code>def update_item(id: int, item: ItemIn):</code>（路径参数和 body 模型各一个）。</li>
+  <li><code>UPDATE items SET name = %s, done = %s WHERE id = %s</code>，参数 <code>(item.name, item.done, id)</code>，然后 <code>conn.commit()</code>。</li>
+  <li>再用同一条连接（或新连接都行）<code>SELECT id, name, done, created_at FROM items WHERE id = %s</code>，<code>row = cur.fetchone()</code>；<code>row is None</code> → <code>raise HTTPException(status_code=404, detail=f"item {id} not found")</code>，否则 <code>return row</code>。</li>
+  <li><strong>不要用 <code>cur.rowcount == 0</code> 判 404</strong>（原因见上面坑 2）。</li>
+</ul>
+
+<p>顺手（可选，但建议）：把 <code>get_item</code>、<code>search_items</code> 的 <code>SELECT</code> 列也加上 <code>done</code>，让同一条数据在不同接口里字段一致。</p>
+
+<h3>第 5 步 · 验收（curl + MySQL 两边看）</h3>
+
+<pre><code># 1) 分页：total 约 100003（你之后增删过测试数据会有出入）
+curl -s "http://127.0.0.1:8000/items?page=1&page_size=3"
+curl -s "http://127.0.0.1:8000/items?page=2&page_size=3"
+
+# 2) 搜索：应只剩 1 条，total=1
+curl -s "http://127.0.0.1:8000/items?keyword=item-99999"
+
+# 3) 参数校验：都应返回 422
+curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8000/items?page=0"
+curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8000/items?page_size=200"
+
+# 4) 新建一条测试数据，记下返回的 id（例如 100010）
+curl -s -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name":"test-put-item"}'
+
+# 5) 更新它（把 100010 换成上一步返回的 id）
+curl -s -X PUT http://127.0.0.1:8000/items/100010 -H "Content-Type: application/json" -d '{"name":"test-put-item-2","done":true}'
+
+# 6) 再提交一次一模一样的内容：应该还是 200（不是 404）——专门测坑 2
+curl -s -X PUT http://127.0.0.1:8000/items/100010 -H "Content-Type: application/json" -d '{"name":"test-put-item-2","done":true}'
+
+# 7) 更新不存在的 id：应该 404
+curl -s -o /dev/null -w "%{http_code}\n" -X PUT http://127.0.0.1:8000/items/999999999 -H "Content-Type: application/json" -d '{"name":"x","done":false}'
+
+# 8) 到 MySQL 里确认真改了，然后删掉测试数据
+docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "SELECT id, name, done FROM items WHERE name LIKE 'test-put%';"
+curl -s -X DELETE http://127.0.0.1:8000/items/100010</code></pre>
+
+<p><strong>应该看到</strong>：分页两次拿到的 id 不重叠；搜索 <code>item-99999</code> 只返回一条；两次数值校验都是 422；第 5 步返回的行的 <code>"done"</code> 是 <code>1</code>（不是 <code>true</code>，这是上面说的 MySQL 布尔坑）；第 6 步仍是 200；第 7 步 404；MySQL 里这条记录 <code>name=test-put-item-2</code>、<code>done=1</code>；DELETE 返回 <code>{"id":100010,"deleted":true}</code>。</p>
+
+<div class="callout">
+  <p><strong>提醒：</strong>这步之后 <code>GET /items</code> 的返回从"数组"变成了 <code>{items, total}</code>，原来的 <code>web/index.html</code> 会暂时打不开/显示不出列表——<strong>正常现象，别回滚接口</strong>，它 Day 4–5 会被 Vue 3 后台取代。</p>
+</div>
+
+<h2>过关标准（合上代码，口头答得出来）</h2>
+<ul>
+  <li>说出数据库五步，以及"没有 commit 的数据去了哪"；</li>
+  <li>算出 <code>page=3, page_size=20</code> 的 <code>OFFSET</code>；</li>
+  <li>说出 <code>LIKE</code> 为什么不能拼字符串、<code>COUNT(*)</code> 为什么和列表查询要分两条；</li>
+  <li>说出 <code>PUT</code> 为什么不用 <code>rowcount == 0</code> 判 404。</li>
+</ul>
+
+<h2>自测：三题，答完再收工</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">计算</p>
+  <p class="quiz-prompt"><code>page=3</code>、<code>page_size=20</code> 时，<code>OFFSET</code> 应该是多少？</p>
+  <ol class="quiz-options">
+    <li><button type="button">20，也就是直接跳过前两页里的一页</button></li>
+    <li><button type="button">40，也就是跳过前面两整页的所有记录</button></li>
+    <li><button type="button">60，也就是跳过前面三整页的所有记录</button></li>
+    <li><button type="button">3，也就是页数乘以每页条数再减半</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>公式 <code>OFFSET = (page - 1) * page_size = (3 - 1) * 20 = 40</code>。第 1 页 offset 0，第 2 页 20，第 3 页 40。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">安全</p>
+  <p class="quiz-prompt">为什么搜索关键字要用 <code>WHERE name LIKE %s</code> 传参，而不是把 <code>keyword</code> 拼进 SQL 字符串？</p>
+  <ol class="quiz-options">
+    <li><button type="button">因为只有传参才能把百分号当成通配符来用</button></li>
+    <li><button type="button">因为 MySQL 的 LIKE 语法不接受字符串里的关键字</button></li>
+    <li><button type="button">因为拼字符串时用户输入会改变 SQL 结构，可能被注入</button></li>
+    <li><button type="button">因为传参更短，能让 MySQL 解析 SQL 的速度更快</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>传参时用户输入永远只是"一个字符串值"，不会被当成 SQL 的一部分；拼字符串时 <code>' OR '1'='1</code> 这类输入就能改写你的查询逻辑。<code>%</code> 通配符放在参数值里照样生效（<code>f"%{keyword}%"</code>）。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">如果 <code>PUT /items/{id}</code> 用 <code>rowcount == 0</code> 判 404，会出什么问题？</p>
+  <ol class="quiz-options">
+    <li><button type="button">值没变时 rowcount 也是 0，会把成功保存误判成 404</button></li>
+    <li><button type="button">id 不存在时 rowcount 是 1，会把 404 误判成成功</button></li>
+    <li><button type="button">完全没问题，UPDATE 的 rowcount 永远等于匹配行数</button></li>
+    <li><button type="button">会直接抛异常，因为 UPDATE 不会返回 rowcount 字段</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>MySQL 的 UPDATE 默认只统计"真正被改动"的行数：新值和旧值一样时 rowcount=0（我在这台库实测过）。所以 PUT 更新后应 <code>SELECT</code> 一次，查不到（<code>None</code>）才 404。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">现象 · PUT 返回 200，MySQL 客户端却看不到新值</span>
+  <p>十有八九是 <code>UPDATE</code> 后面忘了 <code>conn.commit()</code>：同一条连接里的 SELECT 能看到未提交的修改，所以接口看着正常，别的连接看不到、连接关闭后回滚。补上 commit。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 第二次 PUT 一模一样的内容返回 404</span>
+  <p>你用了 <code>rowcount == 0</code> 判 404。改成"UPDATE → commit → SELECT → <code>row is None</code> 才 404"。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 搜索时 total 和 items 数量对不上 / 翻页数据不对</span>
+  <p>检查 COUNT 和数据查询的 <code>WHERE</code> 是否一致、参数列表拼的顺序（<code>keyword</code> 参数要在 <code>LIMIT/OFFSET</code> 前面）、<code>OFFSET</code> 是否用了整数（确认传了 <code>%s</code> 而不是把数字直接拼进 SQL 字符串）。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 返回 422，detail 里是 int_parsing</span>
+  <p>看看是不是查询串写错了参数名（<code>page_size</code> 不是 <code>pageSize</code>，<code>?page_size=</code> 不是 <code>?pageSize=</code>）。FastAPI 不认识的参数名会被忽略，认识的参数名传了非数字才会 422。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 用 curl 传含中文的 JSON 返回 400</span>
+  <p>第 4 课踩过的老坑：Windows 终端直接 <code>-d '{"name":"中文"}'</code> 容易编码出错。测试参数尽量用 ASCII（<code>test-put-item</code>），或者把 JSON 写进文件用 <code>--data-binary @body.json</code>，中文测试直接去 <code>/docs</code> 里点。</p>
+</div>
+
+<h2>加餐（可选）</h2>
+<div class="rule">
+  <span class="label">加餐 ① · 用 EXPLAIN 看索引在不在（5 分钟）</span>
+  <pre><code>docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "
+EXPLAIN SELECT id, name, done, created_at FROM items WHERE name = 'item-99999';
+EXPLAIN SELECT id, name, done, created_at FROM items WHERE name LIKE '%99999';
+"</code></pre>
+  <p>第一条应看到 <code>key=idx_name</code>、<code>rows=1</code>；第二条前缀是 <code>%</code>，走不了索引（<code>key=NULL</code>、<code>type=ALL</code> 或 <code>index</code>）。这就是"搜索为什么在大表上会慢"的现场证据。</p>
+</div>
+
+<div class="rule">
+  <span class="label">加餐 ② · 亲手验证一次"UPDATE 相同值 rowcount=0"（3 分钟）</span>
+  <p>用 <code>db_syntax_drill.py</code> 的风格写几行：插一条 → UPDATE 成同样的值打印 rowcount → 改成不同值打印 rowcount → UPDATE 不存在的 id 打印 rowcount。应该得到 <code>0 / 1 / 0</code>。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://dev.mysql.com/doc/refman/8.4/en/select.html">MySQL 8.4 参考手册：SELECT（LIMIT / OFFSET）</a>——分页语法和 <code>COUNT(*)</code>。</li>
+  <li><a href="https://dev.mysql.com/doc/refman/8.4/en/update.html">MySQL 8.4 参考手册：UPDATE</a>——留意 affected rows 的说明，对应本课坑 2。</li>
+  <li><a href="https://pymysql.readthedocs.io/en/latest/modules/cursors.html">PyMySQL 文档：Cursor</a>——<code>fetchone</code> / <code>fetchall</code> / <code>rowcount</code> / <code>lastrowid</code>。</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/query-params-str-validations/">FastAPI 中文文档：查询参数校验</a>——<code>Query</code> 或函数参数默认值做校验的写法参考。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>做完把这四样发我：① 改好的 <code>list_items</code>、<code>update_item</code> 和 <code>ItemIn</code>/<code>create_item</code> 代码；② 上面 5 步验收里 curl 的实际输出（第 1、2、3、6、7 步）；③ 3 道自测的答案；④ 加餐结果（EXPLAIN 两行关键字段：<code>key</code> 和 <code>type</code>）。</li>
+  <li>我 review 完开 Day 3：登录、token、<code>HTTPBearer</code> + <code>Depends</code> 鉴权，给接口加 401 保护。</li>
+  <li>当天安排见 <a href="../SPRINT.md">SPRINT.md</a> Day 2；上一节：<a href="0011-day2-db-syntax.html">0011 · 数据库语法</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就问我，别硬扛。</strong>写代码前先自己写，报错贴最后三行。完成后把代码贴给我，我按「先找真 bug → 改代码加注释 → 讲后果」review。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 2（全局第 12 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

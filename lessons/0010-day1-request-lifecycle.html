@@ -1,0 +1,240 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 1 · 一次请求的一生：从 curl 到 MySQL 再回来</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>一次请求的一生：从 curl 到 MySQL 再回来</h1>
+<p class="meta">阶段 1.5 · Day 1 · 流程 B + 动手 C · 约 45 分钟 · 目标：能用「7 站 + 回程」讲清一次请求；能给 <code>create_item</code> 逐行标站号；能凭记忆画出自己的全链路图，并说出 422 / 404 / 500 各断在哪一站</p>
+
+<p class="lede">后端的排障能力，说穿了就是一句话：<strong>知道一次请求经过哪几站，看到现象就能说出断在哪一站</strong>。今天先不写新功能，用你已经在跑的 <code>/items</code> 接口，把这条链看清楚、画下来。这 5 天最后要产出的后台管理系统，就是在这条链的两端换上 Vue 3 前端和更多接口。</p>
+
+<h2>先确认在跑（1 分钟）</h2>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+docker compose ps
+curl -s -o /dev/null -w "%{http_code}\n" http://127.0.0.1:8000/docs</code></pre>
+
+<p><strong>应该看到</strong>：<code>repopal-mysql</code> 的状态是 <code>Up</code>，第二行打印 <code>200</code>。如果不是：先手动打开 Docker Desktop，再 <code>docker compose up -d</code>；然后 <code>uv run uvicorn app:app --port 8000</code>（这个窗口别关）。</p>
+
+<h2>七站 + 回程：背下这条链</h2>
+
+<p>先去程，再回程：</p>
+
+<div class="rule">
+  <span class="label">第 1 站 · 前端（浏览器 fetch，或命令行 curl）</span>
+  <p>把"我要干什么"组装成一条 HTTP 请求：方法（GET / POST / DELETE）、路径（<code>/items</code>）、请求头（如 <code>Content-Type: application/json</code>）、请求体（POST 的 JSON 字符串）。从 Day 4 起前端会换成 Vue 3 + axios，但这一站做的事不变。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 2 站 · uvicorn（HTTP 服务器 / ASGI server）</span>
+  <p>它守着 8000 端口，把收到的字节解析成 HTTP 请求，按 ASGI 协议交给 FastAPI，再把 FastAPI 返回的响应写回网络。终端里那行 <code>INFO: 127.0.0.1:xxx - "GET /items HTTP/1.1" 200 OK</code> 就是这一站打的。uvicorn 没起，请求连这一站都到不了。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 3 站 · FastAPI 路由匹配</span>
+  <p>拿「方法 + 路径」去路由表里找处理函数。路由表按 <code>app.py</code> 里函数定义的<strong>先后顺序</strong>排（这就是第 8 课说的 <code>/items/search</code> 必须写在 <code>/items/{id}</code> 前面）。匹配不上，框架自己返回 404，body 是 <code>{"detail":"Not Found"}</code>，根本不会进你写的函数。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 4 站 · CORS 中间件</span>
+  <p>给响应补上 <code>Access-Control-Allow-Origin</code> 等头，并处理浏览器跨源时的 OPTIONS 预检。<strong>curl 不检查 CORS</strong>，所以"curl 能通、浏览器却报跨域"是常见现象——问题就出在这一站（或者源没写在 <code>allow_origins</code> 里）。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 5 站 · Pydantic 校验</span>
+  <p>按函数签名和模型，把 body / query / path 里的值转换成正确类型并检查约束。不通过就直接返回 422，<strong>不会进第 6 站的函数</strong>。比如 <code>GET /items/abc</code>：<code>get_item(id: int)</code> 的 <code>id</code> 转不成整数，这一站就拦下了，报错里的 <code>loc</code> 是 <code>["path","id"]</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 6 站 · 路由函数 + PyMySQL</span>
+  <p>你写的 <code>create_item</code> / <code>list_items</code> / <code>get_item</code> / <code>delete_item</code> 在这一站执行：<code>get_conn()</code> 建一条 MySQL 连接 → <code>cur.execute(...)</code> 发 SQL → 写操作 <code>conn.commit()</code> → <code>fetchall()</code> / <code>fetchone()</code> 取结果 → <code>finally: conn.close()</code>。你自己写的 <code>raise HTTPException(404, ...)</code> 也在这站抛，框架把它变成 404 响应。</p>
+</div>
+
+<div class="rule">
+  <span class="label">第 7 站 · MySQL</span>
+  <p>真正执行 SQL、存取数据的地方。MySQL 没起、密码错、端口错或 SQL 写错时，异常在第 6 站抛出，uvicorn 没兜住就返回 500，并在终端里打一整段 traceback——<strong>traceback 才是排障的入口</strong>。</p>
+</div>
+
+<p><strong>回程</strong>：第 7 站的结果回到第 6 站（DictCursor 查出来是 dict，多行是 list[dict]）→ 函数 <code>return</code> → FastAPI 序列化成 JSON → 第 4 站补 CORS 头 → 第 2 站写回网络 → 第 1 站拿到<strong>状态码 + 响应头 + body</strong> 去渲染。</p>
+
+<div class="callout">
+  <p><strong>记住这条排障口诀：</strong>连不上（没到站 2）→ 404 看是谁返回的（站 3 还是站 6）→ 422 是站 5 → 500 看终端 traceback（多半在站 6/7）→ 跨域是站 4。</p>
+</div>
+
+<h2>现场探测：4 个请求，看清每个错误断在哪一站（10 分钟）</h2>
+
+<p>先看一个成功的。加 <code>-v</code> 会把请求头和响应头都打出来：<code>&gt;</code> 开头的是你发出去的，<code>&lt;</code> 开头的是服务器回来的，空行后面是 body。</p>
+
+<pre><code>curl -v "http://127.0.0.1:8000/items?limit=3"</code></pre>
+
+<p><strong>应该看到</strong>：请求行 <code>GET /items?limit=3</code>；响应 <code>HTTP/1.1 200 OK</code>；<code>content-type: application/json</code>；body 是一个 JSON 数组，取前 3 条。顺便留意：<code>?limit=3</code> 被转成了数字 3，是谁转的？（<a href="0009-day1-python-syntax.html">上一节</a>第 5 步讲过——类型注解。）</p>
+
+<p>再看三个"坏的"：</p>
+
+<pre><code>curl -i http://127.0.0.1:8000/items/abc
+curl -i http://127.0.0.1:8000/nope
+curl -i http://127.0.0.1:8000/items/99999999</code></pre>
+
+<p><code>-i</code> 只把响应头一起打出来（比 <code>-v</code> 干净），看 <strong>状态码 + body 的 detail</strong> 就能判断是谁返回的：</p>
+
+<table class="archive">
+  <tr><th>请求</th><th>状态码</th><th>body 长什么样</th><th>谁返回的 / 断在哪站</th></tr>
+  <tr><td><code>/items/abc</code></td><td>422</td><td><code>detail</code> 是数组，<code>type: int_parsing</code>，<code>loc: ["path","id"]</code></td><td>第 5 站 Pydantic（类型转换失败），没进函数</td></tr>
+  <tr><td><code>/nope</code></td><td>404</td><td><code>{"detail":"Not Found"}</code>（英文、就两个词）</td><td>第 3 站路由没匹配上，框架默认返回</td></tr>
+  <tr><td><code>/items/99999999</code></td><td>404</td><td><code>{"detail":"item 99999999 not found"}</code>（你写的句子）</td><td>第 6 站你代码里的 <code>raise HTTPException</code></td></tr>
+</table>
+
+<p><strong>同样都是 404，来源完全不同</strong>——这就是"看 body 判断断在哪一站"。顺手再对比一个 body 校验失败的（可选，一条命令）：</p>
+
+<pre><code>curl -i -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name":""}'</code></pre>
+
+<p><strong>应该看到</strong> 422，这次 <code>loc</code> 是 <code>["body","name"]</code>——同是第 5 站，一个校验路径参数，一个校验请求体。</p>
+
+<h2>动手 ① · 给 create_item 逐行标站号（约 10 分钟，必做）</h2>
+
+<p>打开 <code>projects/repopal/app.py</code>，在 <code>create_item</code> 的每一行后面加注释，标出它属于流程图的哪一站。第一行已经帮你标好，照这个格式把后面补完：</p>
+
+<pre><code>@app.post("/items")                 # [站3] 把函数登记进路由表（装饰器在这一行执行，不是调用函数）
+def create_item(item: ItemIn):      # [站5] 校验通过后，框架才会把 ItemIn 实例传进来
+    conn = get_conn()               # ?
+    try:
+        with conn.cursor() as cur:  # ?
+            cur.execute(
+                "INSERT INTO items (name, created_at) VALUES (%s, %s)",
+                (item.name, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+            )
+            conn.commit()
+            return {"id": cur.lastrowid, "name": item.name}
+    finally:
+        conn.close()</code></pre>
+
+<p>提示：有的行属于同一站（比如 <code>try</code> 到 <code>finally</code> 整块都在第 6 站）；想想 <code>conn.commit()</code> 和第 7 站 MySQL 的关系。标完保存，如果你开着 <code>--reload</code>，uvicorn 会自动重载，再 <code>curl</code> 一次 <code>/items</code> 确认服务没坏。</p>
+
+<h2>动手 ② · 合上代码，自己画一张全链路图（约 10 分钟，必做）</h2>
+
+<p>不看上面的文字，拿一张纸或新建一个笔记文件，从"浏览器点按钮"画到"页面看到数据"，再把下面这些现象标到对应的站上。先自己画完、标完，再回来对照：</p>
+
+<ul>
+  <li>浏览器显示"无法访问此网站"，或 curl 报 <code>Failed to connect</code> → 断在哪一站？</li>
+  <li><code>GET /items/abc</code> 返回 422 → 断在哪一站？</li>
+  <li><code>GET /nope</code> 返回 404 → 断在哪一站？</li>
+  <li><code>GET /items/99999999</code> 返回 404 → 断在哪一站？</li>
+  <li>停掉 MySQL 后 <code>GET /items</code> 返回 500，uvicorn 终端一大段 traceback → 断在哪一站？</li>
+  <li>curl 请求 <code>/items</code> 正常返回 200，但浏览器页面报跨域错误 → 断在哪一站？</li>
+</ul>
+
+<p>对着自己画的图，把这条链完整讲一遍（出声或打字都行，2 分钟）。</p>
+
+<h2>动手 ③ · 把 5 天的 MVP 范围表抄到自己笔记里（约 5 分钟，必做）</h2>
+
+<p>打开 <a href="../SPRINT.md">SPRINT.md</a> 的「二、最终 MVP 范围」，把三样东西抄进你的笔记（手抄/复制都行，重点是过一遍脑子）：</p>
+
+<ul>
+  <li><strong>3 张表</strong>：<code>users</code>、<code>tokens</code>、<code>items</code>（加一列 <code>done</code>）</li>
+  <li><strong>6 个接口</strong>：<code>POST /login</code>、<code>GET /me</code>、<code>GET /items?page&amp;page_size&amp;keyword</code>、<code>POST /items</code>、<code>PUT /items/{id}</code>、<code>DELETE /items/{id}</code>，哪些要带 token</li>
+  <li><strong>2 个页面</strong>：<code>/login</code>、<code>/items</code>（搜索 + 表格 + 分页 + 新增/编辑弹窗 + 删除 + 退出）</li>
+</ul>
+
+<p>有任何"这个接口为什么这么设计 / 这个字段干嘛用"的疑问，写下来发我——明天开课前先解决。</p>
+
+<h2>加餐（可选，强烈建议）</h2>
+
+<div class="rule">
+  <span class="label">加餐 ① · 制造一次 500，把 traceback 读起来（5 分钟）</span>
+  <p>在 <code>projects/repopal</code> 里：<code>docker compose stop</code> → <code>curl -i http://127.0.0.1:8000/items</code> → 看返回 500 和 uvicorn 窗口最后几行（重点看 <code>OperationalError</code> 或连接失败的字样）→ <code>docker compose start</code> 恢复 → 再 curl 一次 200。把异常类型抄到你的图上。</p>
+</div>
+
+<div class="rule">
+  <span class="label">加餐 ② · 提前排雷：确认前端依赖装得上（15 分钟）</span>
+  <p>Node 和 pnpm 你机器上已经有了。在一处临时目录试跑，不写业务代码：</p>
+<pre><code>cd ~
+pnpm create vite vite-net-test --template vue
+cd vite-net-test
+pnpm install</code></pre>
+  <p><strong>成功</strong>：看到 <code>Done</code> / 依赖装完即可，不用启动。<strong>失败</strong>：把最后三行报错发我，我们 Day 4 前换 registry/镜像。测试目录可以删掉（<code>cd ~ &amp;&amp; rm -rf vite-net-test</code>），留着也不影响。</p>
+</div>
+
+<h2>自测：三题，答完再收工</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">定位</p>
+  <p class="quiz-prompt"><code>GET /items/abc</code> 返回 422，问题出在哪一站？</p>
+  <ol class="quiz-options">
+    <li><button type="button">第 3 站，路由表里没有 /items/abc 这个路径</button></li>
+    <li><button type="button">第 5 站，Pydantic 把 path 里的 abc 转成整数失败</button></li>
+    <li><button type="button">第 7 站，MySQL 拒绝了 abc 这个非法的查询条件</button></li>
+    <li><button type="button">第 1 站，浏览器发送前就发现路径格式不合法</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>看 body 里的 <code>type: int_parsing</code> 和 <code>loc: ["path","id"]</code>：是 FastAPI 在第 5 站按 <code>get_item(id: int)</code> 转换路径参数失败，函数根本还没执行。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">区分</p>
+  <p class="quiz-prompt"><code>GET /nope</code> 的 404 和 <code>GET /items/99999999</code> 的 404，区别是什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">两者都来自你自己写的 HTTPException，只是 detail 文案不同</button></li>
+    <li><button type="button">前者由 MySQL 返回，后者由浏览器找不到页面时返回</button></li>
+    <li><button type="button">前者是路由没匹配上框架返回，后者是函数查无此行后主动抛的</button></li>
+    <li><button type="button">两者都在第 5 站校验阶段被拦下，只是 loc 字段内容不同</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>/nope</code> 的 body 是框架默认的 <code>{"detail":"Not Found"}</code>（第 3 站）；<code>/items/99999999</code> 的 body 是你写的 <code>item 99999999 not found</code>，来自第 6 站的 <code>raise HTTPException(404)</code>。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排障</p>
+  <p class="quiz-prompt">停掉 MySQL 后某个接口返回 500，<strong>最先</strong>该看哪里？</p>
+  <ol class="quiz-options">
+    <li><button type="button">uvicorn 终端里的 traceback 和最后一行异常类型</button></li>
+    <li><button type="button">浏览器 Network 面板里响应的 content-type</button></li>
+    <li><button type="button">app.py 顶部中间件里的 allow_origins 配置</button></li>
+    <li><button type="button">compose.yaml 里容器名和端口映射的大小写</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>500 表示代码或依赖出了没被处理的异常，uvicorn 终端会打出完整 traceback，最后一行通常是 <code>OperationalError</code> 之类的异常类型——它直接告诉你是连数据库那一步断了（第 6/7 站）。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">现象 · curl 一直转圈或报 Failed to connect</span>
+  <p>请求没到第 2 站：检查 uvicorn 那个终端窗口还在不在、端口是不是 8000、启动时是不是在 <code>projects/repopal</code> 目录下。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 返回 500，终端有 traceback</span>
+  <p>先看 traceback 的<strong>最后一行</strong>（异常类型）和<strong>最后一条 <code>File "..."</code></strong>（出错位置）。最常见的是 MySQL 容器没起：<code>docker compose ps</code> 确认一下。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · Git Bash 里 <code>curl</code> 输出很长</span>
+  <p>加 <code>?limit=3</code> 少拿几条；想看头用 <code>-i</code>，想看全过程用 <code>-v</code>。不要用浏览器开 <code>/items</code> 看——JSON 会糊成一行，用 curl 或 <code>/docs</code>。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/body/">FastAPI 中文文档：请求体</a>——对照看第 5 站 Pydantic 校验和 422 的结构。</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/cors/">FastAPI 中文文档：CORS</a>——第 4 站中间件在做什么、需要哪些配置。</li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/Overview">MDN: HTTP 概览</a>——请求/响应的组成，方便你读 <code>curl -v</code> 的输出。</li>
+  <li>复习：<a href="0006-frontend-calls-your-api.html">0006 · 前端调用你的接口</a>、<a href="0008-index-explain.html">0008 · 索引与 EXPLAIN</a>。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>完成本课后，把这四样发我：① 标注后的 <code>create_item</code> 代码；② 你画的全链路图（拍照或文字版都行）；③ 3 个自测的答案；④ 加餐结果（500 的异常类型、<code>pnpm install</code> 成没成功）+ 你对 MVP 范围的疑问。</li>
+  <li>我 review 完再开 <a href="../SPRINT.md">Day 2</a>：MySQL 五步、把一个列表改成可翻页可搜索、新增更新接口。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就问我，别硬扛。</strong>curl 或 uvicorn 的报错把最后三行贴给我就行，不用整屏。图不用画得漂亮，能讲清顺序和断点就是合格的图。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 1（全局第 10 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

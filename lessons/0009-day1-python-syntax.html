@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 1 · Python 最小语法：读懂 app.py 用到的每一种写法</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Python 最小语法：先读懂你自己写过的代码</h1>
+<p class="meta">阶段 1.5 · Day 1 · 语法热身 A · 约 20 分钟 · 目标：在 REPL 里手敲 5 组语法，能读懂 <code>app.py</code> 里数据的形状、判断、函数和类型注解</p>
+
+<p class="lede">这 20 分钟不刷语法题，只学一样东西：<strong>你 <code>app.py</code> 里已经出现过的写法</strong>。一个一个在 REPL 里敲出来，看到结果，再回头看代码——它就不再是"抄来的"。今天只动脑子不动项目，项目在第二节课（<a href="0010-request-lifecycle.html">0010</a>）里动手。</p>
+
+<h2>第 1 步 · 进 REPL（2 分钟）</h2>
+
+<p>REPL 就是"敲一行、立刻出结果"的 Python 交互模式。在 Git Bash 里：</p>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+uv run python</code></pre>
+
+<p><strong>应该看到</strong> <code>&gt;&gt;&gt;</code> 提示符。后面所有代码都在这里敲，敲完 <code>exit()</code> 退出。</p>
+
+<div class="callout">
+  <p><strong>不要敲 <code>python</code>。</strong>Windows 自带的 <code>python</code> 是个商店空壳（第 3 课踩过）；用 <code>uv run python</code>，或者 <code>py</code>。REPL 里如果出现 <code>...</code>，是在等你继续输入多行代码（比如 <code>if</code>、<code>def</code> 下面的缩进），空一行回车就结束这一块。</p>
+</div>
+
+<h2>第 2 步 · 变量、四种基本值、f-string（4 分钟）</h2>
+
+<pre><code>&gt;&gt;&gt; name = "login"
+&gt;&gt;&gt; limit = 20
+&gt;&gt;&gt; ok = True
+&gt;&gt;&gt; nothing = None
+&gt;&gt;&gt; type(limit)
+&lt;class 'int'&gt;
+&gt;&gt;&gt; f"limit is {limit}, name is {name}"
+'limit is 20, name is login'</code></pre>
+
+<p>对照你 <code>app.py</code> 里的真实出现：</p>
+<ul>
+  <li><code>str</code>：<code>name: str</code>，还有 <code>f"item {id} not found"</code>（<code>get_item</code> 里那句 404）——花括号里放变量，这就是 <strong>f-string</strong>。</li>
+  <li><code>int</code>：<code>limit: int = 20</code>、<code>offset: int = 0</code>、<code>id: int</code>。</li>
+  <li><code>bool</code>：<code>return {"id": id, "deleted": True}</code>——<code>True</code> 进 JSON 会变成 <code>true</code>。</li>
+  <li><code>None</code>：<code>row = cur.fetchone()</code> 查不到时就是 <code>None</code>。</li>
+</ul>
+
+<h2>第 3 步 · 三种容器：list / dict / tuple（4 分钟）</h2>
+
+<pre><code>&gt;&gt;&gt; items = [{"id": 1, "name": "a"}, {"id": 2, "name": "b"}]
+&gt;&gt;&gt; items[0]["name"]
+'a'
+&gt;&gt;&gt; len(items)
+2
+&gt;&gt;&gt; pair = ("abc", "2026-12-23 10:00:00")
+&gt;&gt;&gt; pair[0]
+'abc'
+&gt;&gt;&gt; config = {"host": "127.0.0.1", "port": 3306}
+&gt;&gt;&gt; config["port"]
+3306</code></pre>
+
+<ul>
+  <li><strong>list</strong>：方括号、有顺序、可以变长。对应 <code>cur.fetchall()</code> 的返回值——数据库里的多行，每行是一个 dict，合起来是 list。</li>
+  <li><strong>dict</strong>：花括号 + <code>key: value</code>。对应 <code>{"id": cur.lastrowid, "name": item.name}</code>、<code>DB_CONFIG</code>；开了 <code>DictCursor</code> 之后，查出来的一行直接是 dict，所以能 <code>row["name"]</code>。</li>
+  <li><strong>tuple</strong>：圆括号，<strong>不能改</strong>。对应 <code>cur.execute("INSERT ... VALUES (%s, %s)", (item.name, ...))</code> 里第二个参数——给 SQL 占位符填值的那组参数。</li>
+</ul>
+
+<h2>第 4 步 · 判断、循环、is None（3 分钟）</h2>
+
+<pre><code>&gt;&gt;&gt; limit = 200
+&gt;&gt;&gt; if limit &gt; 100 or limit &lt; 1:
+...     msg = "bad limit"
+... else:
+...     msg = "ok"
+...
+&gt;&gt;&gt; msg
+'bad limit'
+
+&gt;&gt;&gt; for it in items:
+...     print(f"{it['id']}. {it['name']}")
+...
+1. a
+2. b
+
+&gt;&gt;&gt; row = None
+&gt;&gt;&gt; if row is None:
+...     print("not found")
+...
+not found</code></pre>
+
+<ul>
+  <li><code>if ... or ...</code> 对应 <code>if limit &gt; 100 or limit &lt; 1:</code>；<code>in</code> 用来判断"在不在里面"（<code>"name" in row</code>）。</li>
+  <li><code>for x in list/dict</code>：遍历。SQL 查出来的多行、dict 的键，都可以这样读。</li>
+  <li><strong><code>is None</code></strong>：判断"根本没有值"，<code>get_item</code> 里 <code>if row is None: raise HTTPException(404...)</code> 就是它。规则记一句：<strong>和 <code>None</code> 比较用 <code>is</code> / <code>is not</code>，比较普通值用 <code>==</code></strong>（别用 <code>is</code> 比字符串或数字）。</li>
+</ul>
+
+<h2>第 5 步 · 函数、默认参数、类型注解（4 分钟）</h2>
+
+<pre><code>&gt;&gt;&gt; def greet(name: str = "world") -&gt; str:
+...     return f"hello, {name}"
+...
+&gt;&gt;&gt; greet()
+'hello, world'
+&gt;&gt;&gt; greet("repopal")
+'hello, repopal'</code></pre>
+
+<p>拆开来看：<code>name: str</code> 是<strong>参数类型注解</strong>，<code>= "world"</code> 是<strong>默认值</strong>（不传就用它），<code>-&gt; str</code> 是<strong>返回值类型注解</strong>。</p>
+
+<p>现在看你代码里这一行：</p>
+
+<pre><code>@app.get("/items")
+def list_items(limit: int = 20, offset: int = 0):
+    ...</code></pre>
+
+<p>为什么 <code>offset</code> 写了个 <code>int</code>，前端传 <code>?limit=3&amp;offset=0</code> 就真的变成数字而不是字符串？<strong>因为 FastAPI 读了这行签名</strong>：它看到 <code>limit: int</code>，就把 URL 里原本是字符串的 <code>"3"</code> 转成 <code>3</code>；传 <code>?limit=abc</code> 转不动，就在进函数前返回 422。所以类型注解在 FastAPI 里不是"注释"，是框架的施工图。</p>
+
+<h2>动手练习（约 8 分钟，必做）</h2>
+
+<p>在 REPL 里（或新建一个临时 <code>drill.py</code> 用 <code>uv run python drill.py</code> 跑）自己写，别照抄：</p>
+
+<ol>
+  <li>造 3 条 <code>{"id": i, "name": ...}</code> 的 dict 放进一个 list，用 <code>for</code> 循环打印出 <code>1. a</code> 这样的三行。</li>
+  <li>写 <code>def greet(name: str = "x") -&gt; str</code>，分别不传参数、传 <code>"repopal"</code> 调用一次。</li>
+  <li>写一个函数 <code>def page_offset(page: int = 1, page_size: int = 10) -&gt; int:</code>，返回 <code>(page - 1) * page_size</code>。分别用 <code>(1, 10)</code>、<code>(2, 10)</code>、<code>(3, 20)</code> 调一次看结果——Day 2 分页会真的用它。</li>
+</ol>
+
+<p>写完把代码和输出贴给我，我帮你 review（先看有没有真 bug，再改、再逐行讲）。</p>
+
+<h2>自测：三题，答完再看下面</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">理解</p>
+  <p class="quiz-prompt"><code>def list_items(limit: int = 20, offset: int = 0):</code> 里的 <code>: int</code> 在 FastAPI 里起什么作用？</p>
+  <ol class="quiz-options">
+    <li><button type="button">只是写给人看的注释，运行时完全不起作用</button></li>
+    <li><button type="button">让框架知道该把查询参数转成数字，转不了就返回 422</button></li>
+    <li><button type="button">把函数的返回值强制转换成整数类型再发出去</button></li>
+    <li><button type="button">让 Python 自动给没有传的参数补上一个默认值</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>FastAPI 会读函数签名：<code>limit: int</code> 表示这个参数应该是整数，<code>= 20</code> 才是默认值。所以 <code>?limit=3</code> 被转成数字 3，<code>?limit=abc</code> 转不动直接 422。返回值注解是另外一回事。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt"><code>cur.execute("INSERT INTO items (name, created_at) VALUES (%s, %s)", (item.name, now))</code> 里第二个参数 <code>(item.name, now)</code> 是什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">一个列表，后面还可以随时 append 新参数</button></li>
+    <li><button type="button">一个字典，键是占位符、值是 SQL 参数</button></li>
+    <li><button type="button">一个元组，按顺序对应两个 %s 占位符</button></li>
+    <li><button type="button">一个集合，去重后按字母顺序传给驱动</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>圆括号包围的一组值就是元组（tuple），顺序对应 SQL 里的 <code>%s</code>、<code>%s</code>。元组不可修改，正好当"这一条 SQL 的参数清单"。<code>DB_CONFIG</code> 才是字典。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">REPL 里报 <code>NameError: name 'limt' is not defined</code>，最直接的原因是？</p>
+  <ol class="quiz-options">
+    <li><button type="button">变量名拼错了，或者这个名字之前没有赋过值</button></li>
+    <li><button type="button">Python 解释器没装好，需要重新安装一遍</button></li>
+    <li><button type="button">引号用了中文全角符号，导致字符串没闭合</button></li>
+    <li><button type="button">缩进少了一个空格，if 语句块没有配对成功</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>NameError</code> 说"这个名字我不认识"：要么拼错（<code>limt</code> vs <code>limit</code>），要么用之前没赋值。引号问题报的是 <code>SyntaxError</code>，缩进问题通常报 <code>IndentationError</code> 或逻辑不对。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">报错 · python was not found / 让你去商店安装</span>
+  <p>用 <code>uv run python</code> 或 <code>py</code>，不要用 <code>python</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 输入一行后变成 <code>...</code></span>
+  <p>你在一个 <code>if</code> / <code>for</code> / <code>def</code> 里，REPL 等你继续缩进或结束这一块。继续敲（缩进 4 个空格），敲完空一行回车即可。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · TypeError: can only concatenate str (not "int") to str</span>
+  <p>字符串不能直接 <code>+</code> 数字，比如 <code>"item " + 3</code>。改用 f-string：<code>f"item {id}"</code>，或 <code>str(id)</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · SyntaxError: invalid character '“'</span>
+  <p>引号打成了中文引号 <code>“”</code>，换成英文引号 <code>""</code> / <code>''</code>。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://docs.python.org/zh-cn/3/tutorial/introduction.html">Python 官方教程（中文）：入门</a>——变量、字符串、list、if/for/def，和本课一一对应，建议只看这一章和下一章开头。</li>
+  <li><a href="https://docs.python.org/zh-cn/3/library/stdtypes.html">Python 官方文档：内置类型（中文）</a>——<code>list</code> / <code>dict</code> / <code>tuple</code> 的方法速查表，以后忘了就翻这里。</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/query-params/">FastAPI 中文文档：查询参数</a>——看它怎么用类型注解和默认值处理 <code>?limit=</code>，正好解释第 5 步。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>下一节：<a href="0010-request-lifecycle.html">0010 · 一次请求的一生（流程 B + 动手 C）</a>——用这条语法读完整的请求链路，然后画你自己的全链路图。</li>
+  <li>对照你的代码：<code>projects/repopal/app.py</code>；当天安排见 <a href="../SPRINT.md">SPRINT.md</a> Day 1。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就问我，别硬扛。</strong>把 REPL 里报错的最后两行和你的代码发我，我直接告诉你卡在哪。三组小练习写完后把代码和输出贴给我 review，然后去下一节。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 1（全局第 9 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 4A · 后端分层 + 请求日志</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Day 4A：后端分层 + 请求日志</h1>
+<p class="meta">阶段 1.5 · Day 4 · 项目实操 2 上半场 · 目标：把单文件 <code>app.py</code> 拆成入口 / 数据层 / 鉴权 / 路由文件，行为不变；每个请求终端多一行 <code>方法 路径 状态 耗时</code></p>
+
+<p class="lede">现在所有代码都挤在 <code>app.py</code> 里，能跑，但再加东西就开始互相踩。今天上午只做一件事：<strong>按"谁负责什么"把文件拆开</strong>，并给每个请求打一行日志。拆完所有接口表现必须和昨天一模一样——这是重构，不是加功能。代码由你借助 AI 写，按下面清单和验收命令自查，写完发我 review。</p>
+
+<h2>目标目录结构</h2>
+
+<pre><code>projects/repopal/
+├── app.py            # 入口：建 app、CORS、日志中间件、include_router、启动时 init_db()
+├── db.py             # DB_CONFIG、get_conn、init_db（含 items / users / tokens 建表 + admin seed）
+├── deps.py           # bearer = HTTPBearer(auto_error=False)、get_current_user
+└── routers/
+    ├── __init__.py   # 空文件，让 routers 成为一个包
+    ├── auth.py       # POST /login、GET /me
+    └── items.py      # GET /items、POST /items、PUT /items/{id}、GET /items/{id}、GET /items/search、DELETE /items/{id}</code></pre>
+
+<p>启动命令保持不变：仍在 <code>projects/repopal</code> 下执行 <code>uv run uvicorn app:app --port 8000</code>。拆完后原来的 6 个接口（登录、无 token 401、带 token 200、分页、PUT、DELETE）全部照旧。</p>
+
+<h2>今天要做的 4 件事</h2>
+
+<ol>
+  <li><strong>拆出 <code>db.py</code></strong>：把 <code>DB_CONFIG</code>、<code>get_conn</code>、<code>init_db</code>（三张表建表 + admin seed）整体搬过去。这个文件只负责"跟 MySQL 打交道"，<strong>不要 import fastapi</strong>。</li>
+  <li><strong>拆出 <code>deps.py</code></strong>：把 <code>bearer</code> 和 <code>get_current_user</code> 搬过去，它 import <code>db.get_conn</code>，返回当前用户 <code>{"id": ..., "username": ...}</code>；没带 token / token 查不到仍然是 401。</li>
+  <li><strong>拆出 <code>routers/auth.py</code> 和 <code>routers/items.py</code></strong>：每个文件里写 <code>router = APIRouter()</code>，把原来的 <code>@app.post("/login")</code> 改成 <code>@router.post("/login")</code>（路径前缀不变，不要加 <code>prefix</code>）；<code>LoginIn</code> 留 auth.py，<code>ItemIn</code> 留 items.py。路由函数里用到 <code>get_current_user</code> 的从 <code>deps</code> 导入。</li>
+  <li><strong>重写 <code>app.py</code> 为入口 + 加请求日志</strong>：建 <code>app</code>、CORS 中间件、<code>include_router(auth.router)</code>、<code>include_router(items.router)</code>、模块顶层调用 <code>init_db()</code>；再加一个 HTTP 中间件，每个请求结束时在终端打印一行：<code>方法 路径 状态码 耗时ms</code>（例如 <code>POST /login 200 23.4ms</code>）。</li>
+</ol>
+
+<h2>关键写法与坑</h2>
+
+<h3>1. 路由拆出去靠 <code>APIRouter</code> + <code>include_router</code></h3>
+<pre><code># routers/auth.py
+from fastapi import APIRouter
+router = APIRouter()
+
+@router.post("/login")
+def login(...): ...
+
+# app.py
+from routers import auth, items
+app.include_router(auth.router)
+app.include_router(items.router)</code></pre>
+<p><code>APIRouter()</code> 相当于一个"小号的 app"，只登记路由；<code>include_router</code> 把里面的路由挂到主 app 上。任务里说路径不变，所以不要写 <code>prefix="/api"</code> 之类的前缀——前端靠 Vite proxy 去剥 <code>/api</code>。</p>
+
+<h3>2. 依赖方向要单向，避免循环导入</h3>
+<p>固定顺序：<code>app.py(入口)</code> → <code>routers/*</code> → <code>deps.py</code> → <code>db.py</code>。对应 import 关系：<code>db.py</code> 只 import 标准库 + <code>pymysql</code>；<code>deps.py</code> import <code>db</code>；<code>routers/*</code> import <code>deps</code> / <code>db</code>；<code>app.py</code> import <code>db</code> 和 <code>routers</code>。<strong>反过来让 db/deps/routers import app 就会循环导入报错</strong>。另外 <code>routers/__init__.py</code> 必须有（空文件即可），否则 <code>from routers import auth</code> 找不到包。</p>
+
+<h3>3. 请求日志用 <code>@app.middleware("http")</code></h3>
+<p>中间件包在"路由外面"：请求进来先过中间件，再进路由/依赖/函数，最后回到中间件。<code>call_next(request)</code> 是异步的，中间件函数要写成 <code>async def</code>，并 <code>await call_next(request)</code> 拿到响应：</p>
+<pre><code>import time
+
+@app.middleware("http")
+async def log_requests(request, call_next):
+    start = time.perf_counter()
+    response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - start) * 1000
+    print(f"{request.method} {request.url.path} {response.status_code} {elapsed_ms:.1f}ms")
+    return response</code></pre>
+<p>用 <code>perf_counter()</code> 而不是 <code>datetime.now()</code> 算耗时（专门测时间间隔、精度高）。<code>request.url.path</code> 不含 query string，够用。<code>print</code> 就满足今天的验收，等以后项目大了再换 <code>logging</code> 模块。</p>
+
+<h3>4. 拆分时最容易漏的 3 处</h3>
+<ul>
+  <li><strong><code>init_db()</code> 还要在启动时执行</strong>：原来写在 <code>app.py</code> 顶层的 <code>init_db()</code> 调用别跟着搬进 <code>db.py</code> 后忘掉——要在 <code>app.py</code> 导入后调用一次，否则表/admin 不会初始化。</li>
+  <li><strong>别把旧路由留在 <code>app.py</code></strong>：旧函数如果没删干净，会和新 router 注册同路径导致行为混乱；<code>app.py</code> 应该只剩入口、CORS、中间件、include_router、init_db。</li>
+  <li><strong>确认导入的是"函数本身"</strong>：<code>Depends(get_current_user)</code> 不能写成 <code>Depends(get_current_user())</code>；各文件 import 时保持函数名一致。</li>
+</ul>
+
+<h2>验收命令（全部输出对上才算过）</h2>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+# 1) 重启 uvicorn（窗口 A）：uv run uvicorn app:app --port 8000
+#    窗口 B 执行：
+# 2) 无 token / 假 token → 401
+curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8000/items"
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer fake" "http://127.0.0.1:8000/items"
+
+# 3) 错密码 → 401；正确登录 → 200 + token
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8000/login \
+  -H "Content-Type: application/json" -d '{"username":"admin","password":"wrong"}'
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | uv run python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+
+# 4) 带 token：/me、分页列表 → 200；/docs 里有 Authorize
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/me
+curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/items?page=1&page_size=2"
+# 再带 token 走一遍 PUT / DELETE（用一条测试 id，验证正常逻辑不变）
+
+# 5) 看 uvicorn 终端：上面每个 curl 应各打印一行，如
+#    GET /items 401 2.3ms
+#    POST /login 200 23.4ms</code></pre>
+
+<h2>自检点</h2>
+<ol>
+  <li>目录里 <code>app.py</code>、<code>db.py</code>、<code>deps.py</code>、<code>routers/auth.py</code>、<code>routers/items.py</code> 都存在，且 <code>routers/__init__.py</code> 在；</li>
+  <li>所有 401 / 404 / 422 / 200 的行为与 Day 3 完全一致，<code>/docs</code> 右上角 Authorize 仍可用；</li>
+  <li>uvicorn 终端每个请求都有一行 <code>方法 路径 状态码 耗时</code>；401 请求也有日志；</li>
+  <li>连续重启 uvicorn 两次都不报错（seed 不会重复插入）；</li>
+  <li>能按顺序说出一次请求经过的文件：<code>app.py</code>（中间件）→ <code>routers/items.py</code> → <code>deps.py</code> → <code>db.py</code> → 回程。</li>
+</ol>
+
+<h2 class="sources">参考</h2>
+<ul>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/bigger-applications/">FastAPI 中文文档：更大的应用——多个文件</a></li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/middleware/">FastAPI 中文文档：中间件</a></li>
+  <li>语法速查：<a href="../reference/python-syntax-from-app.html">Python 语法速查（模块与 import）</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>上半场跑通后进入下半场：<a href="0015-day4-vue3-scaffold-login.html">Day 4B · Vue3 脚手架 + 登录页</a>。</li>
+  <li>拆完/卡住把目录结构、改动代码和验收输出发我 review。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就把报错最后三行发我</strong>，我按链路告诉你断在哪一站、该查哪一行；别硬扛。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 4A（全局第 14 课）· 工作区：my-learning</footer>
+
+</body>
+</html>

@@ -47,6 +47,19 @@
   跨前后端协作、线上排查、发布流程的真实经验请教。
 - 尚未确认用户是否愿意加入社区——下次课程前询问，若不愿加入则记录并停止推荐。
 
+## Knowledge：Python 语法（阶段 1.5 五天冲刺用）
+
+- [Python 官方教程（中文）](https://docs.python.org/zh-cn/3/tutorial/)
+  类型、数据结构、控制流、函数、类、异常、模块与包。Use for：冲刺每天 A 块（语法热身）的唯一权威速查。
+- [Python 内置类型（中文）](https://docs.python.org/zh-cn/3/library/stdtypes.html)
+  `str` / `list` / `dict` / `tuple` 的常用方法与真假值判断。Use for：Day 1–2 语法练习。
+- [Python `with` 语句上下文管理器（中文）](https://docs.python.org/zh-cn/3/reference/compound_stmts.html#the-with-statement)
+  `with ... as ...` 语义与 `__enter__/__exit__`。Use for：Day 2 读懂 `with conn.cursor() as cur:`。
+- [Pydantic 文档](https://docs.pydantic.dev/)
+  `BaseModel`、`Field`、`ConfigDict`（`str_strip_whitespace`）。Use for：Day 3「校验与类」。
+- [FastAPI 中文文档](https://fastapi.tiangolo.com/zh/)（已在上面列过，复用）
+  Use for：Day 3–4 路由注册、请求体校验、`APIRouter` 拆分的对照参考。
+
 ## Knowledge：后端 + Agent（新主线，2026-11-16 起）
 
 - [FastAPI 中文文档](https://fastapi.tiangolo.com/zh/)

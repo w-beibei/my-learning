@@ -1,0 +1,267 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1 · 第 3 课 · 让你自己的页面调通它</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>让你自己的页面调通它</h1>
+<p class="meta">阶段 1 · 第 3 课（总第 6 课）· 约 25 分钟 · 目标：用你写的页面调通你写的接口，并亲手撞一次 CORS、再亲手拆掉它</p>
+
+<p class="lede">到现在为止，你调自己的接口用的都是 <code>curl</code>。一切顺畅——顺畅得有点假：<strong>curl 没有浏览器那套安全规则。</strong>今天你换成浏览器，会撞上一堵墙。撞完你就补上了前端生涯里最后一个"只从一边看过"的坑。</p>
+
+<h2>第 1 步 · 先写一个页面（5 分钟，照抄）</h2>
+
+<p>新建文件 <code>projects/repopal/web/index.html</code>，把下面整段贴进去。这是纯原生 HTML + <code>fetch</code>，没有构建、没有框架，一次就能看懂。</p>
+
+<pre><code>&lt;!DOCTYPE html&gt;
+&lt;html lang="zh-CN"&gt;
+&lt;head&gt;
+  &lt;meta charset="utf-8"&gt;
+  &lt;title&gt;RepoPal · 项目清单&lt;/title&gt;
+&lt;/head&gt;
+&lt;body&gt;
+  &lt;h1&gt;项目清单&lt;/h1&gt;
+  &lt;p id="msg"&gt;&lt;/p&gt;
+  &lt;ul id="list"&gt;&lt;/ul&gt;
+
+  &lt;script&gt;
+    const API = 'http://127.0.0.1:8000'
+    const msg = document.querySelector('#msg')
+    const list = document.querySelector('#list')
+
+    function showMsg(text, isError) {
+      msg.textContent = text
+      msg.style.color = isError ? '#9b2c2c' : '#2f6b3f'
+    }
+
+    function render(items) {
+      list.textContent = ''
+      for (const it of items) {
+        const li = document.createElement('li')
+        const span = document.createElement('span')
+        span.textContent = it.id + '. ' + it.name + '  (' + it.created_at + ') '
+        const btn = document.createElement('button')
+        btn.textContent = '删除'
+        btn.onclick = () =&gt; removeItem(it.id)
+        li.append(span, btn)
+        list.append(li)
+      }
+    }
+
+    async function load() {
+      const res = await fetch(API + '/items')
+      const data = await res.json()
+      if (!res.ok) {
+        showMsg('加载失败：' + (data.detail || res.status), true)
+        return
+      }
+      render(data)
+    }
+
+    async function removeItem(id) {
+      const res = await fetch(API + '/items/' + id, { method: 'DELETE' })
+      const data = await res.json()
+      if (!res.ok) {
+        showMsg('删除失败：' + (data.detail || res.status), true)
+        return
+      }
+      showMsg('已删除 ' + id, false)
+      load()
+    }
+
+    load()
+  &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;</code></pre>
+
+<p>注意里面那个 <code>if (!res.ok)</code>——就是上一课讲的：<strong>404 / 500 不会让 <code>fetch</code> 抛异常，你必须自己检查。</strong>现在它出现在真实代码里了。</p>
+
+<h2>第 2 步 · 起一个"前端服务器"（1 分钟）</h2>
+
+<p>页面不能靠双击打开（<code>file://</code> 的源是 <code>null</code>，规则更麻烦）。真实开发里前端是跑在一个独立端口上的，你现在照做：</p>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal/web
+py -m http.server 5500</code></pre>
+
+<p>然后在浏览器打开 <code>http://127.0.0.1:5500/</code>。</p>
+
+<p><strong>你会看到</strong>：页面出来了，标题、空的列表。<strong>列表是空的，但你的库里有数据。</strong></p>
+
+<p>按 F12 打开控制台，你会看到一段红字，大致长这样：</p>
+
+<pre><code>Access to fetch at 'http://127.0.0.1:8000/items' from origin
+'http://127.0.0.1:5500' has been blocked by CORS policy:
+No 'Access-Control-Allow-Origin' header is present on the requested resource.
+<span class="err">↑ 这是 CORS 报错。别急着查前端代码，问题不在那儿。</span></code></pre>
+
+<h2>关键认知：服务器没拒绝你，是浏览器不让你读</h2>
+
+<p>这一点必须掰清楚，否则你会一直往错的方向查。我在你的服务上做了个实验：</p>
+
+<pre><code>$ curl -i -H "Origin: http://127.0.0.1:5500" http://127.0.0.1:8000/items
+HTTP/1.1 200 OK
+content-type: application/json
+
+[{"id":5,"name":"toBeDeleted","created_at":"2026-11-26 16:41:45"}]
+<span class="err">↑ 数据完整地发出来了，一个字都没少 —— 只是缺了一个响应头</span></code></pre>
+
+<div class="callout">
+  <p><strong>CORS 是浏览器的规则，不是服务器的限制。</strong>请求确实发出去了，后端也确实返回了 200 和完整数据，但浏览器发现响应里没有 <code>Access-Control-Allow-Origin</code> 这个"允许"头，于是<strong>拒绝把结果交给你的 JavaScript</strong>。</p>
+  <p>所以"curl 能通、页面不行"不代表接口坏了；反过来，浏览器报 CORS 也不代表后端拒绝了你。这条分辨能力，能省掉你以后无数个小时。</p>
+</div>
+
+<h2>只学一个概念：什么是"源"（origin）</h2>
+
+<div class="rule">
+  <span class="label">源 · origin</span>
+  <p><strong>协议 + 域名 + 端口</strong>，三样全部相同才算"同源"。任何一样不同，就是"跨源"，浏览器就要检查那个允许头。</p>
+</div>
+
+<table class="archive">
+<tr><th>页面所在</th><th>接口所在</th><th>结果</th></tr>
+<tr><td><code>http://127.0.0.1:8000</code></td><td><code>http://127.0.0.1:8000</code></td><td>同源，随便调</td></tr>
+<tr><td><code>http://127.0.0.1:5500</code></td><td><code>http://127.0.0.1:8000</code></td><td><strong>跨源</strong>（端口不同）</td></tr>
+<tr><td><code>http://localhost:5500</code></td><td><code>http://127.0.0.1:8000</code></td><td><strong>跨源</strong>（域名+端口都不同）</td></tr>
+<tr><td><code>https://a.com</code></td><td><code>http://a.com</code></td><td><strong>跨源</strong>（协议不同）</td></tr>
+</table>
+
+<p><strong>为什么浏览器要管这件事</strong>：你打开任何一个网页，它都能给你的浏览器发请求，而浏览器会自动带上你的 cookie。如果没有这条规则，你随便点开一个恶意页面，它就能读取你网银后台的数据。CORS 就是浏览器在问后端："这个源，你同意吗？"——后端同意的方式，就是在响应里加上那个允许头。</p>
+
+<h2>第 3 步 · 拆墙（5 分钟）</h2>
+
+<p>在 <code>app.py</code> 里加中间件。<strong>注意 <code>allow_origins</code> 里写的是"页面"的地址，不是接口的地址</strong>——这是最高频的写错点。</p>
+
+<pre><code>from fastapi.middleware.cors import CORSMiddleware
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5500"],   # 页面跑在哪个源，就写哪个
+    allow_methods=["*"],                        # 允许哪些请求方法
+    allow_headers=["*"],                        # 允许带哪些请求头
+)</code></pre>
+
+<p>保存，回浏览器刷新页面。</p>
+
+<p><strong>应该看到</strong>：列表里出现你的数据，控制台红字消失。</p>
+
+<p>这时候再 curl 一次，就能看见那个头真的出现了（也可以直接在 F12 的 Network 里点开请求看响应头）：</p>
+
+<pre><code>access-control-allow-origin: http://127.0.0.1:5500
+<span class="err">↑ 这个头就是后端的"点头"</span></code></pre>
+
+<h3>顺便知道一件事：预检（preflight）</h3>
+
+<p>你发 POST 带 JSON 的时候，浏览器不会直接发 POST，而是<strong>先自动发一个 OPTIONS 请求问一句"我能这么发吗"</strong>，这个动作叫预检。上面那个中间件会自动替你回答：</p>
+
+<pre><code>OPTIONS /items        → 200
+access-control-allow-methods: DELETE, GET, HEAD, OPTIONS, PATCH, POST, PUT
+access-control-allow-headers: content-type
+access-control-max-age: 600
+<span class="err">↑ max-age 意思是"这个回答 10 分钟内有效，别每次都问"</span></code></pre>
+
+<p>你现在不需要记这些头，只需要在 Network 面板里见到 OPTIONS 时知道：<strong>这不是你发的请求，是浏览器在探路。</strong></p>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">最常见 · 配了 127.0.0.1，页面却是 localhost 打开的</span>
+  <p>这两个是<strong>不同的源</strong>。你配了 <code>http://127.0.0.1:5500</code>，却用 <code>http://localhost:5500</code> 打开页面——浏览器照样报 CORS。要么地址统一，要么两个都加进 <code>allow_origins</code>。这个坑我实测过，报错信息跟完全没配一模一样。</p>
+</div>
+
+<div class="rule">
+  <span class="label">改完没生效</span>
+  <p>中间件的改动偶尔不会被 <code>--reload</code> 捕获。Ctrl+C 重启一次再试。判断依据看终端有没有重新打印 <code>Application startup complete</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">页面一片空白 / 目录列表</span>
+  <p><code>http.server</code> 把<strong>启动时所在目录</strong>当成网站根目录。要在 <code>web/</code> 目录里启动，<code>index.html</code> 才会被当成首页。</p>
+</div>
+
+<div class="rule">
+  <span class="label">列表空着，但控制台没红字</span>
+  <p>说明请求成功了但数据是空的。<code>curl http://127.0.0.1:8000/items</code> 对一下——如果 curl 有数据而页面没有，检查 <code>API</code> 常量里的地址/端口是不是写错了。</p>
+</div>
+
+<h2>自测：三题</h2>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt">浏览器报 CORS 错误时，后端到底有没有收到这次请求？</p>
+  <ol class="quiz-options">
+    <li><button type="button">没收到，浏览器提前就把请求拦下了</button></li>
+    <li><button type="button">收到了，但后端主动拒绝返回数据</button></li>
+    <li><button type="button">收到了，数据也返回了，浏览器不给 JS</button></li>
+    <li><button type="button">收到了，但后端把响应内容清空了</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>请求照发、响应照回，只是缺了 <code>Access-Control-Allow-Origin</code> 这个头，浏览器于是把响应"扣押"了。所以后端日志里你能看到这次请求、状态码是 200——这也是很多人误以为"后端没问题、是浏览器 bug"的原因。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt">页面在 <code>localhost:5500</code>，接口在 <code>127.0.0.1:8000</code>。属于什么关系？</p>
+  <ol class="quiz-options">
+    <li><button type="button">同源，因为都在本机上跑着</button></li>
+    <li><button type="button">跨源，域名和端口都不同</button></li>
+    <li><button type="button">跨源，但只有端口不同</button></li>
+    <li><button type="button">同源，因为都是 http 协议</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>源看的是 协议+域名+端口 三样的<strong>字符串</strong>是否全同。<code>localhost</code> 和 <code>127.0.0.1</code> 指向同一台机器，但在浏览器眼里是两个不同的域名——所以是两个不同的源。"同一台电脑"不影响判断。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt"><code>allow_origins</code> 里应该填哪个地址？</p>
+  <ol class="quiz-options">
+    <li><button type="button">页面所在的源，也就是 5500 那个</button></li>
+    <li><button type="button">接口所在的源，也就是 8000 那个</button></li>
+    <li><button type="button">两个都填上，框架会自己挑一个</button></li>
+    <li><button type="button">随便填，这个参数不影响结果</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>这个头的语义是"我允许<strong>谁</strong>来读我的数据"，所以填的是发起方的源（页面的地址）。填成接口自己的地址是最常见的错误，表现就是"配了但完全没效果"。</p>
+</div>
+
+<h2>小挑战（约 10 分钟，这次你自己写）</h2>
+
+<p>在页面上加一个<strong>新建项目</strong>的表单：一个输入框 + 一个按钮。要求三条：</p>
+
+<ol>
+  <li>点按钮 → <code>POST /items</code> 提交 <code>{"name": 输入框里的值}</code>，成功后<strong>清空输入框</strong>并刷新列表。</li>
+  <li><strong>检查 <code>res.ok</code></strong>：失败时把后端返回的 <code>detail</code> 显示出来（比如输入框空着时后端会返 422，那段 <code>detail</code> 是个数组，你自己决定怎么显示）。</li>
+  <li>输入框为空时<strong>直接不发请求</strong>，提示一句"名字不能为空"。</li>
+</ol>
+
+<p>写完后自己先跑一遍：能新建成功吗？空输入有提示吗？<strong>然后发我，我按老规矩 review</strong>——先挑真问题，再在你的写法上加注释。</p>
+
+<div class="callout">
+  <p><strong>账本更新：</strong>你的项目现在有"前端 + 后端 + 数据库"三层了，而且是自己前后端都写、自己联调通的。这在简历上已经不是"学过"，是"做过"。剩下的阶段 1 内容：换 MySQL（招聘要求里的那个）、加一层很薄的测试。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/HTTP/CORS">MDN: 跨源资源共享（CORS）</a>——"源"的定义、简单请求 vs 预检请求，一篇讲透，值得完整读一遍。</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/cors/">FastAPI: CORS 中间件</a>——本课那段配置的官方说明，含各参数含义。</li>
+  <li><a href="https://developer.mozilla.org/zh-CN/docs/Web/API/fetch">MDN: fetch()</a>——复习 <code>res.ok</code> 与状态码的关系。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 7 课预告：<strong>把 SQLite 换成 MySQL</strong>。你会发现 SQL 一句没变，只有"连接"那几行要改——但前提是你机器上得先有 MySQL，那一课会先花时间装环境（我会先问你用 Docker 还是官方安装包）。</li>
+  <li>复习：<a href="0005-status-codes-dont-lie.html">第 5 课 · 别让接口撒谎</a>。</li>
+  <li>进度对照：<a href="../CURRICULUM.md">CURRICULUM.md</a> 阶段 1。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>先做小挑战，再找我。</strong>卡住的话把控制台红字的前两行发我（不是整屏）。页面通了之后，也把"新建成功"的截图或输出发我一声，我确认后进 MySQL。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1 第 3 课（总第 6 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

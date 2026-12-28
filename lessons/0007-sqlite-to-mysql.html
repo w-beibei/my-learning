@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1 · 第 4 课 · 从 SQLite 到 MySQL</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>从 SQLite 到 MySQL</h1>
+<p class="meta">阶段 1 · 第 4 课（总第 7 课）· 约 45 分钟，分两次做 · 目标：用 Docker 起一个真的 MySQL，把后端从 SQLite 切过去，接口行为一个字不变</p>
+
+<p class="lede">你现在用的 SQLite 是整个库一个文件，够用、但不"上班"——招聘 JD 里写的是 MySQL，面试问的索引也是 MySQL 的。今天把库换掉。</p>
+
+<p>但先给你一个心理准备：<strong>换数据库不是重写</strong>。你的四条路由、状态码、报错文案、前端页面全都不用动，要改的只有"怎么连上库"那几行。做完你会发现"数据库"这个概念真的只是"一个存数据的地方"。</p>
+
+<div class="callout">
+  <p><strong>本课分两次做。</strong>第一次：装 Docker + 起 MySQL（约 20 分钟，装完可能要重启电脑）。第二次：改代码 + 验证（约 25 分钟）。中间停下完全没问题。</p>
+</div>
+
+<h2>为什么用 Docker 装 MySQL，而不是直接装 MySQL</h2>
+
+<p>直接装 MySQL 要跑安装向导、注册 Windows 服务、配环境变量；以后想卸，经常卸不干净；换个版本又要折腾一遍。</p>
+
+<p>Docker 的思路是：<strong>把 MySQL 连同它的运行环境打成一个盒子，一条命令启动，不想要了整盒删掉。</strong>你的 Windows 系统上什么都不留下。而且阶段 5 部署上线时你还要用它，早学会早省事。</p>
+
+<h2>第一次 · 装 Docker Desktop（约 20 分钟）</h2>
+
+<h3>1. 安装</h3>
+
+<p>用 Windows 自带包管理一条命令装（会弹 UAC 权限确认）：</p>
+
+<pre><code>winget install -e --id Docker.DockerDesktop</code></pre>
+
+<p>装完<strong>重启电脑</strong>，然后从开始菜单启动 Docker Desktop。第一次启动会要求登录 Docker 账号——可以点 <em>Skip / Continue without signing in</em>，这里不需要账号。</p>
+
+<p><strong>等到界面左下角状态变成 "Engine running"</strong>（绿色）。这一步可能要一两分钟。</p>
+
+<h3>2. 验证</h3>
+
+<p>新开一个 Git Bash 窗口：</p>
+
+<pre><code>docker version
+docker ps</code></pre>
+
+<p><strong>应该看到</strong>：<code>docker version</code> 打印出 Client 和 Server 两段信息（有 Server 那段才说明引擎在跑）；<code>docker ps</code> 打印一张空表头（当前没有运行中的容器，正常）。</p>
+
+<h3>3. 装不上的三种情况</h3>
+
+<div class="rule">
+  <span class="label">提示 WSL 版本过旧 / 0x80370102</span>
+  <p>Docker Desktop 用 WSL2 当底座。管理员 PowerShell 里跑 <code>wsl --update</code>，然后重开 Docker Desktop。还不行就 <code>wsl --install</code> 装一个 Ubuntu 发行版。</p>
+</div>
+
+<div class="rule">
+  <span class="label">提示虚拟化未开启</span>
+  <p>任务管理器 → 性能 → CPU，右下角看"虚拟化"是不是"已启用"。若显示"已禁用"，需要进 BIOS 打开（Intel VT-x / AMD SVM）。这一步各家主板不同，搜"你的电脑型号 + 开启虚拟化"。</p>
+</div>
+
+<div class="rule">
+  <span class="label">公司电脑受限 / 装不上</span>
+  <p>有些公司策略禁止 Docker Desktop（商用许可限制）。这种情况换 <strong>Rancher Desktop</strong> 或直接用 WSL2 里装 Docker Engine，命令完全一样。装了 Docker 之后下面所有命令照抄不变。</p>
+</div>
+
+<p><strong>到这一步就可以收工。</strong>下次打开 <code>docker ps</code> 能跑，就接着做下面。</p>
+
+<h2>第二次 · 用 Compose 起 MySQL（约 10 分钟）</h2>
+
+<h3>先学三个词</h3>
+
+<div class="rule">
+  <span class="label">镜像 · image</span>
+  <p>一个只读的"安装盘模板"。<code>mysql:8.4</code> 就是官方的 MySQL 8.4 镜像。<strong>它不会动、不会改，就像你前端里的 class 定义。</strong></p>
+</div>
+
+<div class="rule">
+  <span class="label">容器 · container</span>
+  <p>用镜像启动出来的一个<strong>实例</strong>（像用 class 创建了一个对象）。它可以启动、停止、删掉重建。关键认知：<strong>容器删了，里面的数据也没了</strong>——所以需要第三样东西。</p>
+</div>
+
+<div class="rule">
+  <span class="label">卷 · volume</span>
+  <p>挂在容器外面的"硬盘"，专门存数据。容器删了、重建了、升级了，<strong>卷里的数据还在</strong>。MySQL 的数据目录必须放进卷里，这是 Docker 里最重要的一条常识。</p>
+</div>
+
+<h3>写一个 compose.yaml</h3>
+
+<p>在 <code>projects/repopal/</code> 下新建 <code>compose.yaml</code>：</p>
+
+<pre><code>services:
+  mysql:
+    image: mysql:8.4
+    container_name: repopal-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root123
+      MYSQL_DATABASE: repopal
+    ports:
+      - "3306:3306"
+    volumes:
+      - repopal-mysql-data:/var/lib/mysql
+
+volumes:
+  repopal-mysql-data:</code></pre>
+
+<p>逐行说人话：</p>
+
+<ul>
+  <li><code>image: mysql:8.4</code>：用哪个镜像（冒号后面是版本）。</li>
+  <li><code>container_name</code>：给这个容器起个名字，后面命令里好写（不然 Docker 会随机生成）。</li>
+  <li><code>MYSQL_ROOT_PASSWORD</code> / <code>MYSQL_DATABASE</code>：首次启动时自动设 root 密码、自动建一个叫 <code>repopal</code> 的库。不写这俩，容器起不来。</li>
+  <li><code>ports: - "3306:3306"</code>：<strong>把 Windows 的 3306 转发进容器的 3306</strong>。你代码里连 <code>127.0.0.1:3306</code>，其实连到的是容器里面。</li>
+  <li><code>volumes</code>：数据存到名为 <code>repopal-mysql-data</code> 的卷里。最底下那个 <code>volumes:</code> 段是声明这个卷。</li>
+</ul>
+
+<h3>启动</h3>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+docker compose up -d</code></pre>
+
+<p>第一次会先下载镜像（几百 MB），等几分钟。看到 <code>Container repopal-mysql Started</code> 就成了。</p>
+
+<p>MySQL 容器启动后还要花十几秒初始化，用这条看它好了没有：</p>
+
+<pre><code>docker compose logs mysql | tail -5</code></pre>
+
+<p><strong>应该看到</strong>类似 <code>ready for connections</code> 的两行。看到之前别急着连它。</p>
+
+<p>确认一下容器状态和"库真的建出来了吗"：</p>
+
+<pre><code>docker compose ps
+docker exec -it repopal-mysql mysql -uroot -proot123 -e "show databases;"</code></pre>
+
+<p><strong>应该看到</strong> <code>repopal</code> 这个库出现在列表里。<code>docker exec</code> 的意思是"进到这个容器里面执行一条命令"——注意 <code>-proot123</code> 中间<strong>不能有空格</strong>，这是 mysql 客户端的规矩。</p>
+
+<div class="callout">
+  <p><strong>现在可以停也可以关，但数据都还在：</strong><code>docker compose stop</code> 只是停止容器（数据还在卷里）；下次 <code>docker compose start</code> 就回来了。注意 <code>docker compose down</code> 会删掉容器（卷默认保留），<strong>不要加 <code>-v</code></strong>，那个才会连卷一起删，数据就真没了。</p>
+</div>
+
+<h2>改代码：把连接层换掉（约 15 分钟）</h2>
+
+<h3>先装驱动</h3>
+
+<p>Python 要和 MySQL 说话，需要一个"翻译"（驱动）。用纯 Python 的 PyMySQL，不用编译：</p>
+
+<pre><code>cd /d/learn-projects/my-learning/projects/repopal
+uv add pymysql cryptography</code></pre>
+
+<p><code>cryptography</code> 是 MySQL 8 默认认证方式要用的加密库，不装会报错（见排错表）。</p>
+
+<h3>只有四处不同</h3>
+
+<table class="archive">
+<tr><th>要改的地方</th><th>SQLite（现在）</th><th>MySQL（之后）</th></tr>
+<tr><td>连接库</td><td><code>import sqlite3</code><br><code>sqlite3.connect("repopal.db")</code></td><td><code>import pymysql</code><br><code>pymysql.connect(host=..., port=..., user=..., ...)</code></td></tr>
+<tr><td>占位符</td><td><code>?</code></td><td><code>%s</code></td></tr>
+<tr><td>建表</td><td><code>INTEGER PRIMARY KEY AUTOINCREMENT</code><br><code>TEXT</code></td><td><code>INT PRIMARY KEY AUTO_INCREMENT</code><br><code>VARCHAR(255)</code> / <code>DATETIME</code></td></tr>
+<tr><td>提交</td><td><code>with get_conn() as conn:</code> 自动提交</td><td><code>conn.commit()</code> 必须自己写</td></tr>
+</table>
+
+<p><strong>SQL 本身一句没变</strong>（<code>INSERT INTO items ... VALUES (%s, %s)</code> 还是那四句）。变的都是"方言"和"连接方式"。</p>
+
+<h3>为什么要多写 commit 和 close</h3>
+
+<p>SQLite 的 <code>with conn</code> 会替你提交。PyMySQL 不会——它的 <code>with conn.cursor()</code> 只管游标（帮你自动关游标），<strong>事务要你自己 <code>conn.commit()</code>，连接要你自己 <code>conn.close()</code>（放在 <code>finally</code> 里，保证出错也会关）</strong>。</p>
+
+<p>这也是新手最常见的坑：<strong>忘了 commit → 接口返回 200 成功，但库里查不到，也没有任何报错。</strong>（和 SQLite 那次"手动连接忘了 commit"是同一个道理。）</p>
+
+<h3>整份 app.py 换成这样</h3>
+
+<p>逻辑、路由、状态码全照旧，只换了连接层。你可以整段替换，然后逐段对照上面的表格看变化：</p>
+
+<pre><code>from datetime import datetime
+
+import pymysql
+from fastapi import FastAPI, HTTPException
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+
+app = FastAPI()
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["http://127.0.0.1:5500"],
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+DB_CONFIG = {
+    "host": "127.0.0.1",
+    "port": 3306,
+    "user": "root",
+    "password": "root123",
+    "database": "repopal",
+    "charset": "utf8mb4",
+    "cursorclass": pymysql.cursors.DictCursor,
+}
+
+
+def get_conn():
+    return pymysql.connect(**DB_CONFIG)
+
+
+def init_db():
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("""
+                CREATE TABLE IF NOT EXISTS items (
+                    id INT PRIMARY KEY AUTO_INCREMENT,
+                    name VARCHAR(255) NOT NULL,
+                    created_at DATETIME NOT NULL
+                )
+            """)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+init_db()
+
+
+class ItemIn(BaseModel):
+    name: str
+
+
+@app.post("/items")
+def create_item(item: ItemIn):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "INSERT INTO items (name, created_at) VALUES (%s, %s)",
+                (item.name, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+            )
+            conn.commit()
+            return {"id": cur.lastrowid, "name": item.name}
+    finally:
+        conn.close()
+
+
+@app.get("/items")
+def list_items():
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name, created_at FROM items ORDER BY id DESC")
+            return cur.fetchall()
+    finally:
+        conn.close()
+
+
+@app.get("/items/{id}")
+def get_item(id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, name, created_at FROM items WHERE id = %s", (id,))
+            row = cur.fetchone()
+        if row is None:
+            raise HTTPException(status_code=404, detail=f"item {id} not found")
+        return row
+    finally:
+        conn.close()
+
+
+@app.delete("/items/{id}")
+def delete_item(id: int):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("DELETE FROM items WHERE id = %s", (id,))
+            conn.commit()
+            changed = cur.rowcount
+        if changed == 0:
+            raise HTTPException(status_code=404, detail=f"item {id} not found")
+        return {"id": id, "deleted": True}
+    finally:
+        conn.close()</code></pre>
+
+<p>一个细节：<code>cursorclass=pymysql.cursors.DictCursor</code> 让查出来的行直接就是字典，所以原来 <code>dict(row)</code> 和 <code>[dict(r) for r in rows]</code> 都不用写了——<code>fetchall()</code> 返回的就是字典列表。这就是第 5 课末尾说的"换驱动这里要改"。</p>
+
+<h3>启动顺序有讲究</h3>
+
+<p>后端启动时会执行 <code>init_db()</code> 去连 MySQL，所以<strong>必须先把 MySQL 起起来，再起后端</strong>：</p>
+
+<pre><code>docker compose up -d
+docker compose logs mysql | tail -3        # 等到 ready for connections
+uv run uvicorn app:app --reload --port 8000</code></pre>
+
+<h2>验证（约 5 分钟）</h2>
+
+<pre><code>curl -X POST http://127.0.0.1:8000/items -H "Content-Type: application/json" -d '{"name":"mysql-first"}'
+curl http://127.0.0.1:8000/items
+curl -i http://127.0.0.1:8000/items/999999 | head -1</code></pre>
+
+<p>应该和以前一模一样：创建成功、列表里有、查不到是 404。<strong>前端页面刷一下也能正常增删。</strong></p>
+
+<p>再验证一下数据真的在 MySQL 里，而不是在你的代码里：</p>
+
+<pre><code>docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "select * from items;"</code></pre>
+
+<p>最后验证"卷"：</p>
+
+<pre><code>docker compose down
+docker compose up -d
+uv run uvicorn app:app --reload --port 8000
+curl http://127.0.0.1:8000/items</code></pre>
+
+<p><strong>数据还在。</strong>容器被删掉又新建了，数据活了下来——这就是卷的作用。</p>
+
+<h2>自测：三题</h2>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt">从 SQLite 换到 MySQL，你改了什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">四条路由全部重写了一遍</button></li>
+    <li><button type="button">只改了连接方式与 SQL 方言</button></li>
+    <li><button type="button">前端的接口地址也改了</button></li>
+    <li><button type="button">状态码规则重新设计了一遍</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>接口契约、路由、返回结构一个字没变。变的只是"怎么连库"（驱动、连接参数）和"方言"（占位符、建表语法、要不要手动 commit）。这就是为什么接口要稳定：换实现时调用方不用动。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">排错</p>
+  <p class="quiz-prompt">POST 返回了成功，但 <code>curl /items</code> 里查不到新数据，也没有报错。最可能漏了什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">MySQL 的版本太新，不兼容</button></li>
+    <li><button type="button">前端把返回结果缓存住了</button></li>
+    <li><button type="button">忘写 conn.commit() 没提交事务</button></li>
+    <li><button type="button">卷没有挂载，数据没地方写</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>MySQL 默认不自动提交。你的 INSERT 在连接里已经执行了，但没 commit 就等于没"确认"，连接关闭时会被回滚。表现是"接口说成功、数据看不见"——这是从 SQLite 迁过来第一号坑。</p>
+</div>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">判断</p>
+  <p class="quiz-prompt"><code>docker compose down</code> 之后数据还在，靠的是什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">卷：数据根目录在容器外面</button></li>
+    <li><button type="button">镜像：镜像里存着最新数据</button></li>
+    <li><button type="button">容器本身会自动备份数据</button></li>
+    <li><button type="button">Docker 把数据缓存在了内存里</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>容器是可抛弃的，镜像更是只读模板。只有挂在 <code>/var/lib/mysql</code> 上的卷是独立于容器生命周期的。所以 <code>down</code> 没事，但 <code>down -v</code> 会连卷一起删——别手滑。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">报错 · Cannot connect to the Docker daemon</span>
+  <p>Docker Desktop 没启动，或者还在启动中。打开它，等左下角变成 Engine running，再敲命令。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · cryptography is required for caching_sha2_password</span>
+  <p>MySQL 8 的认证方式要这个库。<code>uv add cryptography</code> 补上即可。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · (2003) Can't connect to MySQL server on '127.0.0.1'</span>
+  <p>MySQL 容器没在跑，或者还没初始化完。先 <code>docker compose ps</code> 看状态，再 <code>docker compose logs mysql | tail -5</code> 看是不是已经 ready。容器在、日志也 ready、还是连不上，检查 <code>ports</code> 有没有写 <code>3306:3306</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · (1045) Access denied for user 'root'</span>
+  <p>密码不对。你代码里 <code>DB_CONFIG["password"]</code> 必须和 <code>compose.yaml</code> 里的 <code>MYSQL_ROOT_PASSWORD</code> 一致。注意：<strong>MySQL 只在第一次初始化时读取这个环境变量</strong>。如果改过 compose 里的密码，需要 <code>docker compose down -v</code> 删掉旧卷重建（这会清空数据，学习阶段无所谓）。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · 1064 / 1062 之类 SQL 错误</span>
+  <p>多半是占位符没改：<code>?</code> 在 MySQL 里不认，要写成 <code>%s</code>。看终端最后几行 traceback 会指到具体哪一句。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 端口 3306 被占用</span>
+  <p>你机器上可能装过别的 MySQL。把 <code>compose.yaml</code> 的端口映射改成 <code>"3307:3306"</code>，同时把 <code>DB_CONFIG["port"]</code> 改成 3307。<strong>左边是 Windows 上的端口，右边是容器里的</strong>——容器里永远是 3306。</p>
+</div>
+
+<h2>小挑战（约 10 分钟，这次你自己写）</h2>
+
+<p>回忆第 6 课我说的"前端 trim 不算校验，真正的校验在后端"。现在来补上。</p>
+
+<p>让后端直接拒绝两种非法名字：<strong>空字符串</strong>和<strong>超过 50 个字符</strong>。提示：</p>
+
+<ul>
+  <li>Pydantic 里用 <code>Field</code> 给字段加约束，大概长这样：<code>name: str = Field(min_length=1, max_length=50)</code>（记得改 import）。</li>
+  <li>验证方式：<code>curl -X POST ... -d '{"name":""}'</code> 应该返回 <strong>422</strong>，并且 <code>detail</code> 数组里有能看懂的 <code>msg</code>（你第 6 课的 <code>errText()</code> 正好能把它显示成人话）。</li>
+</ul>
+
+<p>写完发我，还是老规矩：先挑真问题，再在你的写法上加注释。</p>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://docs.docker.com/get-started/">Docker: Get started</a>——镜像、容器、卷的基础概念与命令。</li>
+  <li><a href="https://docs.docker.com/reference/compose-file/">Docker Compose 文件参考</a>——<code>services</code> / <code>ports</code> / <code>volumes</code> 各字段的含义。</li>
+  <li><a href="https://pymysql.readthedocs.io/en/latest/user/examples.html">PyMySQL 文档：示例</a>——连接、游标、<code>commit</code>、<code>lastrowid</code>、<code>rowcount</code> 的官方示例。</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/sql-databases/">FastAPI: SQL（关系型）数据库</a>——进阶用，后面讲连接池时会回来看。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>第 8 课预告：<strong>索引到底有没有用</strong>——往 MySQL 里灌 10 万行，亲眼看着一条查询从 200ms 变 2ms。这是 JD 里"索引优化"这四个字的真实含义，也是阶段 1 的收尾。</li>
+  <li>复习：<a href="0006-frontend-calls-your-api.html">第 6 课 · 让你自己的页面调通它</a>。</li>
+  <li>进度对照：<a href="../CURRICULUM.md">CURRICULUM.md</a> 阶段 1。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>第一次做完（docker ps 能跑）就来告诉我一声</strong>，我再陪你改代码。改代码时卡住，把终端最后三行 traceback 发我——MySQL 的报错号很直白，多数能一眼定位。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1 第 4 课（总第 7 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>

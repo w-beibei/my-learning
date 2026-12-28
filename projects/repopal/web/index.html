@@ -1,0 +1,126 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+
+<head>
+  <meta charset="utf-8">
+  <title>RepoPal · 项目清单</title>
+</head>
+
+<body>
+  <h1>项目清单</h1>
+  <p id="msg"></p>
+  <ul id="list"></ul>
+
+  <h2>新建项目</h2>
+  <form id="create-form">
+    <input id="name" placeholder="输入项目名">
+    <button type="submit">创建</button>
+  </form>
+
+
+  <script>
+    const API = 'http://127.0.0.1:8000'
+    const msg = document.querySelector('#msg')
+    const list = document.querySelector('#list')
+    const input = document.querySelector('#name')  // 提到外面：后面不用反复 querySelector
+
+    // 后端出错时 detail 可能是字符串，也可能是数组（422 校验失败时是一组对象）。
+    // 直接拼进字符串会显示成 "[object Object]"，所以这里统一转成能读的文字。
+    function errText(data, status) {
+      if (Array.isArray(data.detail)) return data.detail.map(d => d.msg).join('；')
+      return data.detail || ('HTTP ' + status)
+    }
+
+    async function createItem() {
+      // .trim()：去掉首尾空格。不 trim 的话 "   " 也能通过 !name 检查，库里会多一条空白名字
+      const name = input.value.trim()
+      if (!name) {
+        showMsg('名字不能为空', true)
+        return
+      }
+      let res, data
+      try {
+        res = await fetch(API + '/items', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' }, // 告诉后端 body 是 JSON，不写后端就解析不了
+          body: JSON.stringify({ name }),                  // 前端对象 → JSON 字符串，fetch 只认字符串
+        })
+        data = await res.json()                            // 4xx 时 body 也照样能读，先读出来再判断
+      } catch (e) {
+        // 只有网络层失败（后端没启动、断网）才会进这里。
+        // 没有 try/catch 的话，页面什么都不提示，只有控制台一行红字 —— 这个坑你刚踩过一次
+        showMsg('连不上后端，确认 uvicorn 还在跑', true)
+        return
+      }
+      if (!res.ok) {
+        showMsg('创建失败：' + errText(data, res.status), true)
+        return
+      }
+      showMsg('已创建 ' + data.id, false)
+      input.value = ''  // 清空输入框，准备下一次输入
+      load()            // 重新拉列表，让新数据出现在页面上
+    }
+
+    function showMsg(text, isError) {
+      msg.textContent = text
+      msg.style.color = isError ? '#9b2c2c' : '#2f6b3f'
+    }
+
+    function render(items) {
+      list.textContent = ''   // 先清空旧列表，否则每次刷新都会重复追加一遍
+      for (const it of items) {
+        const li = document.createElement('li')
+        const span = document.createElement('span')
+        span.textContent = it.id + '. ' + it.name + '  (' + it.created_at + ') '
+        const btn = document.createElement('button')
+        btn.textContent = '删除'
+        btn.onclick = () => removeItem(it.id)
+        li.append(span, btn)
+        list.append(li)
+      }
+    }
+
+    async function load() {
+      let res, data
+      try {
+        res = await fetch(API + '/items')
+        data = await res.json()
+      } catch (e) {
+        showMsg('连不上后端，确认 uvicorn 还在跑', true)
+        return
+      }
+      if (!res.ok) {
+        showMsg('加载失败：' + errText(data, res.status), true)
+        return
+      }
+      render(data)
+    }
+
+    async function removeItem(id) {
+      let res, data
+      try {
+        res = await fetch(API + '/items/' + id, { method: 'DELETE' })
+        data = await res.json()
+      } catch (e) {
+        showMsg('连不上后端，确认 uvicorn 还在跑', true)
+        return
+      }
+      if (!res.ok) {
+        showMsg('删除失败：' + errText(data, res.status), true)
+        return
+      }
+      showMsg('已删除 ' + id, false)
+      load()
+    }
+
+    // 用 form 的 submit 事件：点"创建"和按回车都会触发，这就是用 form 而不是内联 onclick 的好处。
+    document.querySelector('#create-form').addEventListener('submit', (e) => {
+      e.preventDefault()  // 必须写：form 默认的提交会刷新整个页面，这里要的是 fetch 提交
+      createItem()
+    })
+
+    load()
+  </script>
+</body>
+
+</html>

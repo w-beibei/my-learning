@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 3 · 登录 + token + 401 鉴权</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Day 3：登录 + token + 401 鉴权</h1>
+<p class="meta">阶段 1.5 · Day 3 · 项目实操 1 · 目标：给后台加登录，让 items 的接口必须带 token 才能调；无 token / 假 token / 错密码都返回 401</p>
+
+<p class="lede">今天开始，<code>/items</code> 不再是"谁都能调"的接口。这一层就是真实后台的入口检查：<strong>先登录拿 token → 之后每次请求带上它 → 服务端从 token 认出你是谁</strong>。代码由你借助 AI 写，按下面的清单、验收命令和自检点自查；写完发我 review。</p>
+
+<h2>今天要做的 4 件事</h2>
+
+<ol>
+  <li><strong>建两张表</strong>（写到 <code>init_db()</code> 里，<code>CREATE TABLE IF NOT EXISTS</code>）：
+    <ul>
+      <li><code>users</code>：<code>id INT PRIMARY KEY AUTO_INCREMENT</code>、<code>username VARCHAR(50) NOT NULL UNIQUE</code>、<code>password_hash VARCHAR(255) NOT NULL</code>、<code>created_at DATETIME NOT NULL</code></li>
+      <li><code>tokens</code>：<code>token VARCHAR(128) PRIMARY KEY</code>、<code>user_id INT NOT NULL</code>、<code>created_at DATETIME NOT NULL</code></li>
+    </ul>
+  </li>
+  <li><strong>seed 管理员账号</strong>：如果 <code>users</code> 里没有 <code>admin</code>，就插入一个，密码 <code>admin123</code>。密码不能明文入库：用 <code>hashlib.pbkdf2_hmac("sha256", 密码字节, 盐字节, 100_000).hex()</code>，盐用 <code>secrets.token_hex(16)</code>，把"盐 + hash"拼成一个字符串存进 <code>password_hash</code>（例如 <code>salt$hash</code>，自己定格式，能拆出来校验即可）。</li>
+  <li><strong>登录接口 <code>POST /login</code></strong>：请求体 <code>{username, password}</code>（用 Pydantic 模型）；查用户 → 用同样算法校验密码；失败 <code>raise HTTPException(401, detail="用户名或密码错误")</code>；成功用 <code>secrets.token_urlsafe(32)</code> 生成 token 写进 <code>tokens</code> 表（<code>commit</code>），返回 <code>{"token": token, "username": username}</code>。顺便写一个 <code>GET /me</code> 返回当前用户。</li>
+  <li><strong>鉴权依赖并挂到接口上</strong>：用 <code>HTTPBearer(auto_error=False)</code> 读 <code>Authorization: Bearer &lt;token&gt;</code>，写 <code>get_current_user</code> 依赖：没带头 / token 查不到 → <code>raise HTTPException(401)</code>；查得到就返回当前用户（<code>SELECT u.id, u.username FROM tokens t JOIN users u ON u.id = t.user_id WHERE t.token = %s</code>）。把依赖加到 <code>GET /items</code>、<code>POST /items</code>、<code>PUT /items/{id}</code>、<code>DELETE /items/{id}</code>（建议 <code>/items/search</code>、<code>GET /items/{id}</code> 也一起挂上，避免漏保护），<code>/login</code> 不挂。</li>
+</ol>
+
+<h2>实现时的 4 个关键点</h2>
+
+<ul>
+  <li><strong><code>HTTPBearer(auto_error=False)</code></strong>：默认 <code>auto_error=True</code> 时，缺 Authorization 头会返回 <strong>403</strong> 而不是 401。设成 <code>False</code>，自己判断 <code>credentials is None</code> 后 <code>raise HTTPException(401)</code>。</li>
+  <li><strong>依赖写法</strong>：<code>user = Depends(get_current_user)</code> 或 <code>_: dict = Depends(get_current_user)</code>，放在路由函数参数里；FastAPI 会在进函数前先执行依赖，抛 401 就不会进你的业务函数。</li>
+  <li><strong>登录态 = 服务端有记录</strong>：token 存表，所以请求来了查表就知道你是谁；删掉那行就等于登出（今天不做登出接口，前端清 token 即可）。</li>
+  <li><strong><code>/docs</code> 的 Authorize</strong>：挂上 <code>HTTPBearer</code> 后右上角会出现 Authorize 按钮，贴登录拿到的 token 原值（不用自己加 <code>Bearer </code>）就能调受保护接口。</li>
+</ul>
+
+<h2>验收命令（逐条输出对上才算过）</h2>
+
+<pre><code># 1) 无 token / 假 token 调列表 → 都应 401
+curl -s -o /dev/null -w "%{http_code}\n" "http://127.0.0.1:8000/items"
+curl -s -o /dev/null -w "%{http_code}\n" -H "Authorization: Bearer fake" "http://127.0.0.1:8000/items"
+
+# 2) 错密码 → 401
+curl -s -o /dev/null -w "%{http_code}\n" -X POST http://127.0.0.1:8000/login \
+  -H "Content-Type: application/json" -d '{"username":"admin","password":"wrong"}'
+
+# 3) 正确登录 → 200 + token
+curl -s -X POST http://127.0.0.1:8000/login \
+  -H "Content-Type: application/json" -d '{"username":"admin","password":"admin123"}'
+
+# 4) 把 token 存进变量，带 token 调接口 → 200
+TOKEN=$(curl -s -X POST http://127.0.0.1:8000/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | uv run python -c "import sys,json;print(json.load(sys.stdin)['token'])")
+curl -s -H "Authorization: Bearer $TOKEN" "http://127.0.0.1:8000/items?page=1&page_size=2"
+# 带 token 走一遍其他受保护接口（PUT/DELETE 正常业务逻辑不变）
+
+# 5) /me 带 token → 200；查数据库确认密码不是明文
+curl -s -H "Authorization: Bearer $TOKEN" http://127.0.0.1:8000/me
+docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "SELECT id, username, password_hash FROM users; SELECT token, user_id FROM tokens LIMIT 5;"</code></pre>
+
+<p><strong>关于 <code>init_db()</code> 的 seed</strong>：建表 + seed 会在每次 <code>uv run uvicorn app:app</code> 启动时执行一次（模块顶层代码），要写成"表在就不报错、admin 在就不重复插入"，否则重启两次会报唯一键冲突。</p>
+
+<h2>做完后的自检点</h2>
+<ol>
+  <li>无 token、假 token、错密码 → 全是 401，不是 403、不是 500；</li>
+  <li><code>users.password_hash</code> 里是 hash（不是 <code>admin123</code>）；<code>tokens</code> 表里能看到登录生成的 token；</li>
+  <li>带 token 时 <code>GET /items?page=1&page_size=2</code> 仍返回 <code>{items, total}</code>，原有 5 个 items 接口在带 token 时全部照旧（分页 / 422 / PUT 404 / DELETE 404）；</li>
+  <li><code>/docs</code> 右上角有 Authorize，贴 token 后受保护接口能 200；</li>
+  <li>重启 uvicorn 后 admin 账号还在（seed 没有重复插、没报错）。</li>
+</ol>
+
+<h2 class="sources">参考</h2>
+<ul>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/security/http-basic-auth/">FastAPI 中文文档：安全（HTTPBasic / HTTPBearer）</a></li>
+  <li><a href="https://fastapi.tiangolo.com/zh/tutorial/dependencies/">FastAPI 中文文档：依赖项（Depends）</a></li>
+  <li><a href="https://docs.python.org/zh-cn/3/library/hashlib.html#hashlib.pbkdf2_hmac">Python 文档：hashlib.pbkdf2_hmac</a>、<a href="https://docs.python.org/zh-cn/3/library/secrets.html">secrets</a></li>
+  <li>语法速查：<a href="../reference/python-syntax-from-app.html#decorators">装饰器与依赖注入</a>、<a href="../reference/python-syntax-from-app.html#classes">类与继承</a>、<a href="../reference/python-syntax-from-app.html#stdlib">标准库片段</a></li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>写完发我：改动的代码（含建表/seed、login、/me、依赖、路由签名）+ 验收命令的实际输出 + 5 个自检点结果；我 review 完开 <a href="../SPRINT.md">Day 4</a>（后端分层 + 日志 + Vue3 脚手架与登录页）。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就把报错最后三行发我</strong>，我按链路告诉你断在哪一站、该查哪一行；别硬扛。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 3（全局第 13 课）· 工作区：my-learning</footer>
+
+</body>
+</html>

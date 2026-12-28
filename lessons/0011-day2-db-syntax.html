@@ -1,0 +1,217 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 2 · 数据库语法：with / 异常 / 解包 / 游标</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>数据库语法：with、异常、解包、游标</h1>
+<p class="meta">阶段 1.5 · Day 2 · 语法热身 A · 约 20 分钟 · 目标：读懂连库代码的每个符号；自己写出 <code>db_syntax_drill.py</code>；亲眼看到"忘了 commit，库里就没有"</p>
+
+<p class="lede">Day 1 的语法还没碰数据库。这 20 分钟只学「连库那段代码里出现的符号」：<code>**</code> 解包、<code>with ... as</code>、<code>try / finally</code>、<code>raise</code>、元组传参、<code>DictCursor</code>、<code>strftime</code>。然后自己写一个小脚本连上 MySQL 跑一遍——不启 FastAPI，单独练数据库这一站。</p>
+
+<h2>第 1 站（语法）· <code>**</code> 解包：一个星号一个星号地看（4 分钟）</h2>
+
+<p>你代码里这行：</p>
+
+<pre><code>return pymysql.connect(**DB_CONFIG)</code></pre>
+
+<p><code>DB_CONFIG</code> 是一个字典。前面的 <code>**</code> 意思是：<strong>把这个字典的键值对"摊平"成一个个关键字参数传进去</strong>，等价于手写：</p>
+
+<pre><code>pymysql.connect(
+    host="127.0.0.1",
+    port=3306,
+    user="root",
+    password="root123",
+    database="repopal",
+    charset="utf8mb4",
+    cursorclass=pymysql.cursors.DictCursor,
+)</code></pre>
+
+<p>在 REPL 里验证一下（<code>cd /d/learn-projects/my-learning/projects/repopal</code> 后 <code>uv run python</code>）：</p>
+
+<pre><code>&gt;&gt;&gt; def connect_demo(host, port):
+...     print(host, port)
+...
+&gt;&gt;&gt; cfg = {"host": "127.0.0.1", "port": 3306}
+&gt;&gt;&gt; connect_demo(**cfg)
+127.0.0.1 3306</code></pre>
+
+<p>顺便分清两个星号：<code>*</code> 摊开列表/元组（按位置传参），<code>**</code> 摊开字典（按名字传参）。</p>
+
+<h2>第 2 站（语法）· <code>with ... as</code>：退出时自动收尾（4 分钟）</h2>
+
+<pre><code>with conn.cursor() as cur:
+    cur.execute(...)</code></pre>
+
+<p><code>with</code> 叫<strong>上下文管理器</strong>。它保证：无论缩进块里是正常结束还是抛了异常，离开代码块时都会调用对象的"收尾方法"。对游标（cursor）来说，收尾就是 <code>cur.close()</code>。</p>
+
+<p>你可以自己写一个玩具感受一下：</p>
+
+<pre><code>&gt;&gt;&gt; class Demo:
+...     def __enter__(self):
+...         print("进入 with")
+...         return self
+...     def __exit__(self, exc_type, exc, tb):
+...         print("离开 with，自动收尾")
+...
+&gt;&gt;&gt; with Demo() as d:
+...     print("在 with 里面")
+...
+进入 with
+在 with 里面
+离开 with，自动收尾</code></pre>
+
+<div class="callout">
+  <p><strong>注意：<code>with conn.cursor() as cur</code> 只管游标，不管连接。</strong>连接是 <code>conn</code>，所以你的代码里还要 <code>try / finally: conn.close()</code>——这正好是下一条。</p>
+</div>
+
+<h2>第 3 站（语法）· <code>try / except / finally</code> 与 <code>raise</code>（4 分钟）</h2>
+
+<pre><code>&gt;&gt;&gt; try:
+...     print("先执行")
+...     1 / 0
+... finally:
+...     print("finally 一定执行")
+...
+先执行
+finally 一定执行
+ZeroDivisionError: division by zero</code></pre>
+
+<ul>
+  <li><strong><code>finally</code></strong>：不管 <code>try</code> 里正常还是报错，离开前都会执行——所以 <code>conn.close()</code> 放这里，连接不会泄漏。报错本身不会消失，它会继续往上抛，被 uvicorn / FastAPI 接住（<code>HTTPException</code> 变成 401/404 响应，其他变成 500 + traceback）。</li>
+  <li><strong><code>raise</code></strong>：主动"抛"一个错误。你在 <code>get_item</code> 里写的 <code>raise HTTPException(status_code=404, ...)</code> 就是告诉框架"别继续了，按这个错误返回"。</li>
+  <li><strong><code>except</code></strong>：抓住并处理某个异常。我们现在的路由函数没写 <code>except</code>，因为"让错误如实暴露成 500"比"悄悄吞掉"更利于排障；以后做全局错误处理时才会用到。</li>
+</ul>
+
+<h2>第 4 站（语法）· 元组传参、<code>%s</code> 占位符、<code>DictCursor</code>（4 分钟）</h2>
+
+<pre><code>cur.execute(
+    "INSERT INTO items (name, created_at) VALUES (%s, %s)",
+    (item.name, datetime.now().strftime("%Y-%m-%d %H:%M:%S")),
+)</code></pre>
+
+<ul>
+  <li>第一个参数是 SQL 字符串，<strong>两个 <code>%s</code> 是占位符</strong>（注意：PyMySQL 用 <code>%s</code>，不管值是什么类型；SQLite 才是 <code>?</code>）。</li>
+  <li>第二个参数是一个<strong>元组</strong>，按顺序给两个占位符填值。值不拼进 SQL 字符串，所以不会被注入（下一节流程部分会展开讲）。</li>
+  <li><code>datetime.now().strftime("%Y-%m-%d %H:%M:%S")</code>：把当前时间格式化成 MySQL <code>DATETIME</code> 认识的字符串，比如 <code>'2026-12-24 09:30:00'</code>。反过来，查出来的 <code>created_at</code> 是 <code>datetime</code> 对象，FastAPI 会把它自动转成 ISO 字符串（你之前看到的 <code>2026-01-02T03:46:40</code> 就是）。</li>
+  <li><code>cursorclass=pymysql.cursors.DictCursor</code>：默认游标把一行返回成元组，得用位置下标；<code>DictCursor</code> 让一行直接是 <code>{"id": ..., "name": ..., "created_at": ...}</code>，所以 <code>cur.fetchall()</code> 直接是 <code>list[dict]</code>，可以直接交给 FastAPI 转 JSON。没有这一行，<code>row["name"]</code> 会报 <code>TypeError: tuple indices must be integers</code>。</li>
+</ul>
+
+<p>还有两个"取数/影响行数"的小成员，顺手记住：</p>
+
+<ul>
+  <li><code>cur.lastrowid</code>：刚 INSERT 那条的自增 id（<code>create_item</code> 里用它返回值）。</li>
+  <li><code>cur.rowcount</code>：上一条写操作<strong>真正影响的行数</strong>；<code>cur.fetchone()</code> 查不到返回 <code>None</code>；<code>cur.fetchall()</code> 返回列表（可能为空列表 <code>[]</code>）。</li>
+</ul>
+
+<h2>动手 · 写 <code>projects/repopal/db_syntax_drill.py</code>（约 10 分钟，先自己写）</h2>
+
+<p>在 <code>projects/repopal/</code> 新建 <code>db_syntax_drill.py</code>，用 <code>uv run python db_syntax_drill.py</code> 跑。这次的素材要自己写，我给要求：</p>
+
+<ol>
+  <li>从 <code>app.py</code> 复制 <code>DB_CONFIG</code>，用 <code>pymysql.connect(**DB_CONFIG)</code> 建连接；用 <code>try / finally</code> 包住，最后 <code>conn.close()</code>。</li>
+  <li>用 <code>with conn.cursor() as cur:</code>，插入一条 name 为 <code>"__db_drill__"</code> 的记录（<code>created_at</code> 用 <code>datetime.now().strftime(...)</code>），<code>conn.commit()</code>，打印 <code>cur.lastrowid</code>。</li>
+  <li>再按 name 查这条：<code>SELECT id, name, created_at FROM items WHERE name = %s</code>（参数用元组，注意单元素元组要写逗号 <code>("__db_drill__",)</code>），用 <code>fetchall()</code> 打印结果，确认每行是 dict。</li>
+  <li>按 id 删掉它：<code>DELETE FROM items WHERE id = %s</code> → <code>commit()</code> → 打印 <code>cur.rowcount</code>（应该是 1）。</li>
+  <li><strong>故意观察一次：</strong>再插一条 <code>"__db_drill_nocommit__"</code>，但<strong>注释掉</strong>这一条后面的 <code>conn.commit()</code>，跑完脚本后到 MySQL 客户端查：
+    <pre><code>docker exec -it repopal-mysql mysql -uroot -proot123 repopal -e "SELECT id, name FROM items WHERE name IN ('__db_drill__', '__db_drill_nocommit__');"</code></pre>
+    应该<strong>查不到</strong>那条没 commit 的记录——脚本没报错、连接也关了，但它被回滚了。看完把 <code>commit()</code> 取消注释，再用同样方式跑一次确认能查到了，最后把测试数据删干净（<code>DELETE FROM items WHERE name='__db_drill_nocommit__'</code>）。
+  </li>
+</ol>
+
+<p><strong>应该看到</strong>大致这样的输出（id 和时间每次不同）：</p>
+
+<pre><code>inserted id = 100010
+[{'id': 100010, 'name': '__db_drill__', 'created_at': datetime.datetime(2026, 12, 24, 9, 30, 0)}]
+deleted rows = 1</code></pre>
+
+<p>写完把代码发我 review（保留你自己的命名和写法），我按「先找真 bug → 改代码加注释 → 讲后果」过一遍。</p>
+
+<h2>自测：三题，答完再看下面</h2>
+
+<div class="quiz" data-answer="0">
+  <p class="quiz-tag">理解</p>
+  <p class="quiz-prompt"><code>pymysql.connect(**DB_CONFIG)</code> 里的 <code>**</code> 做了什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">把字典的键值对摊开，按名字变成关键字参数传进去</button></li>
+    <li><button type="button">把字典转成列表，按位置顺序一个个传给连接函数</button></li>
+    <li><button type="button">复制一份新的字典，防止 DB_CONFIG 被连接过程修改</button></li>
+    <li><button type="button">只是写给类型检查器看的声明，运行时不起任何作用</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>**</code> 是解包：<code>f(**{"a":1,"b":2})</code> 等价于 <code>f(a=1, b=2)</code>。单个 <code>*</code> 才是摊开列表/元组按位置传。</p>
+</div>
+
+<div class="quiz" data-answer="1">
+  <p class="quiz-tag">事务</p>
+  <p class="quiz-prompt">插入一条后忘了 <code>commit()</code>，连接正常 <code>close()</code> 了，会发生什么？</p>
+  <ol class="quiz-options">
+    <li><button type="button">close 时会自动补提交，所以数据其实已经在库里了</button></li>
+    <li><button type="button">未提交的事务被回滚，库里没有这一行，但脚本不会报错</button></li>
+    <li><button type="button">连接保持打开等下一次请求，下一次提交时一起写进去</button></li>
+    <li><button type="button">立即抛出异常，提示必须先调用 commit 才能关闭连接</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden>MySQL（PyMySQL）默认不自动提交。写操作只在 <code>commit()</code> 后生效；连接关闭时未提交的事务会被回滚。所以出现"接口返回 200 但库里查不到"这个经典现象。</p>
+</div>
+
+<div class="quiz" data-answer="2">
+  <p class="quiz-tag">边界</p>
+  <p class="quiz-prompt"><code>with conn.cursor() as cur:</code> 退出缩进块时，自动收尾的是哪一件事？</p>
+  <ol class="quiz-options">
+    <li><button type="button">自动 commit 本次所有写操作，再把连接一起关掉</button></li>
+    <li><button type="button">自动把查出来的行从元组转换成字典格式</button></li>
+    <li><button type="button">自动调用 <code>cur.close()</code>，但连接 <code>conn</code> 还开着</button></li>
+    <li><button type="button">自动回滚本次事务，防止异常时写入一半的数据</button></li>
+  </ol>
+  <p class="quiz-feedback" hidden><code>with</code> 收尾的是游标（cursor），连接 <code>conn</code> 不会因此关闭——所以外面还要 <code>try / finally: conn.close()</code>。把行变成字典是 <code>DictCursor</code> 的事，commit/回滚要你自己写。</p>
+</div>
+
+<h2>踩到坑就看这里</h2>
+
+<div class="rule">
+  <span class="label">报错 · TypeError: tuple indices must be integers or slices, not str</span>
+  <p>你连库时漏了 <code>"cursorclass": pymysql.cursors.DictCursor</code>，查出来的一行是元组，不能用 <code>row["name"]</code>。把这一项加回 <code>DB_CONFIG</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · pymysql.err.OperationalError: (2003, "Can't connect to MySQL server ...")</span>
+  <p>MySQL 容器没起：手动开 Docker Desktop → 在 <code>projects/repopal</code> 里 <code>docker compose ps</code> 看状态，不是 Up 就 <code>docker compose up -d</code>。</p>
+</div>
+
+<div class="rule">
+  <span class="label">报错 · pymysql.err.ProgrammingError: (1064, ...)</span>
+  <p>SQL 拼错了，或者占位符个数和参数元组长度不一致（两个 <code>%s</code> 只给了一个值，或反过来）。也检查是不是把 <code>%s</code> 写成了 <code>?</code>（那是 SQLite 的）。</p>
+</div>
+
+<div class="rule">
+  <span class="label">现象 · 脚本里 insert 完，MySQL 客户端查不到</span>
+  <p>先看有没有 <code>conn.commit()</code>；再看链接的库对不对（<code>database: "repopal"</code>）；最后确认查询的条件拼没拼错（<code>LIKE '__db\_drill%'</code> 里下划线要转义或换条件）。</p>
+</div>
+
+<h2 class="sources">一手来源</h2>
+<ul>
+  <li><a href="https://pymysql.readthedocs.io/en/latest/user/examples.html">PyMySQL 官方文档：示例</a>——连接、游标、<code>with</code>、commit/rollback，和本课一一对应。</li>
+  <li><a href="https://docs.python.org/zh-cn/3/tutorial/errors.html">Python 官方教程（中文）：错误和异常</a>——<code>try / except / finally / raise</code>。</li>
+  <li><a href="https://docs.python.org/zh-cn/3/reference/datamodel.html#context-managers">Python 数据模型：上下文管理器</a>——<code>with</code> 背后的 <code>__enter__</code> / <code>__exit__</code>。</li>
+  <li><a href="https://docs.python.org/zh-cn/3/library/datetime.html#strftime-and-strptime-format-codes">Python 文档：strftime 格式码</a>——查 <code>%Y</code> <code>%m</code> <code>%d</code> <code>%H</code> <code>%M</code> <code>%S</code>。</li>
+</ul>
+
+<h2 class="next">下一步</h2>
+<ul>
+  <li>下一节：<a href="0012-day2-pagination-update.html">0012 · 分页搜索与更新接口（流程 B + 动手 C）</a>——把 <code>GET /items</code> 改成后台要的分页搜索，新增 <code>PUT /items/{id}</code>。</li>
+  <li>当天安排见 <a href="../SPRINT.md">SPRINT.md</a> Day 2；上一节：<a href="0010-day1-request-lifecycle.html">0010 · 一次请求的一生</a>。</li>
+</ul>
+
+<div class="ask">
+  <p><strong>卡住就问我，别硬扛。</strong>报错把最后三行贴给我，代码写完贴给我 review。写完 <code>db_syntax_drill.py</code> 并看到"No commit 查不到"的现象，就可以去下一节了。</p>
+</div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 2（全局第 11 课）· 工作区：my-learning</footer>
+
+<script src="../assets/quiz.js"></script>
+
+</body>
+</html>
