@@ -1,0 +1,8 @@
+/* 全局基础样式（main.js 里引入，所有页面共用）
+   清掉浏览器默认给 body 的 8px 外边距：登录页用 min-height: 100vh 居中，
+   不清掉会撑出滚动条并让内容轻微偏移。 */
+html,
+body {
+  margin: 0;
+  padding: 0;
+}
