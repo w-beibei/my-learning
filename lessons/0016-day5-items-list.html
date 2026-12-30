@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 5A · 列表、搜索与分页</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Day 5A：让列表页读出真实数据</h1>
+<p class="meta">阶段 1.5 · Day 5 上半场 · 目标：把 <code>Items.vue</code> 占位页改成真实列表，打通搜索、分页和 token 鉴权；新增/编辑/删除留到下半场</p>
+
+<p class="lede">今天先解决一个问题：<strong>页面怎么知道当前该显示哪一页、哪些数据？</strong>答案不是把全部数据拿到前端再切，而是让 <code>page</code>、<code>page_size</code>、<code>keyword</code> 成为请求条件，每次条件变化就重新调用同一个后端接口。</p>
+
+<h2>先启动环境</h2>
+<p>手动打开 Docker Desktop，然后开两个终端。后端终端进入 <code>projects/repopal</code>，前端终端进入 <code>projects/repopal/admin</code>：</p>
+<pre><code># 后端终端（Git Bash）
+cd /d/learn-projects/my-learning/projects/repopal
+docker compose up -d
+uv run uvicorn app:app --port 8000
+
+# 前端终端（另开一个）
+cd /d/learn-projects/my-learning/projects/repopal/admin
+pnpm dev</code></pre>
+<p>预期：后端终端出现 Uvicorn 运行地址，前端终端出现 <code>http://localhost:5173/</code>。打开 <code>http://localhost:5173/items</code>，用 <code>admin / admin123</code> 登录。</p>
+
+<h2>唯一的读取入口</h2>
+<p>现有后端契约已经够用，不需要改后端：</p>
+<pre><code>GET /items?page=1&amp;page_size=10&amp;keyword=
+Authorization: Bearer &lt;token&gt;
+
+成功 200：{ "items": [...], "total": 100003 }
+无效或缺失 token：401</code></pre>
+<p>在 <code>Items.vue</code> 里只保留一个 <code>loadItems</code> 请求函数。首次进入、点搜索、翻页、改每页条数都调用它，<strong>不要给每种操作各写一套表格赋值逻辑</strong>。</p>
+
+<h2>你来完成的 5 件事</h2>
+<ol>
+  <li><strong>保留 Day 4 的登录态与退出</strong>：顶栏继续显示 localStorage 中的用户名和「退出登录」；外层换成 <code>el-container</code>、<code>el-header</code>、<code>el-main</code> 即可，不做额外美化。</li>
+  <li><strong>建立页面状态</strong>：表格数组、总数、当前页、每页条数、搜索词、加载中。搜索框支持按钮和回车；执行搜索时先把当前页改回 <code>1</code>，再加载。</li>
+  <li><strong>写一个请求函数</strong>：通过现有 <code>http</code> 实例调用 <code>GET /items</code>，用 axios 的 <code>params</code> 传 <code>page</code>、<code>page_size</code>、<code>keyword</code>。成功时把响应里的 <code>items</code> 和 <code>total</code> 分别写入页面状态；失败用 <code>ElMessage.error</code> 显示 <code>error.message</code>；无论成败都结束 loading。用 <code>onMounted</code> 做首次加载。</li>
+  <li><strong>渲染表格</strong>：<code>el-table</code> 绑定数组并绑定 loading；列包含 id、name、done、created_at。done 用 <code>el-tag</code> 显示「已完成 / 未完成」即可；从 MySQL 读出的 <code>0 / 1</code> 要显式转成 Boolean 或按数值判断，别把非空字符串 <code>"0"</code> 当 false。</li>
+  <li><strong>接上分页</strong>：<code>el-pagination</code> 双向绑定当前页和每页条数，传入后端返回的 <code>total</code>，提供 <code>page-sizes</code>。用统一的 <code>change</code> 事件触发加载；不要再同时监听多个分页事件重复请求。</li>
+</ol>
+
+<div class="callout"><strong>关键写法提示，不是成品：</strong>你项目里的响应拦截器已经返回 <code>response.data</code>，所以 <code>await http.get(...)</code> 拿到的直接就是 <code>{items, total}</code>，不要再多取一层 <code>.data</code>。查询参数应放在请求配置的 <code>params</code> 中，不要手工拼 URL。</div>
+
+<h2>浏览器验收</h2>
+<ol>
+  <li>首次进入出现真实表格，总数不是前端写死的；DevTools Network 中请求为 <code>GET /api/items</code>，状态 200，Query String 含 <code>page=1</code>、<code>page_size=10</code>。</li>
+  <li>第 1 页与第 2 页的 id 不重复；改变每页条数后，行数和请求参数跟着变化。</li>
+  <li>搜索 <code>item-99999</code> 应回到第 1 页且 <code>total=1</code>；清空后再搜索，恢复完整列表。</li>
+  <li>请求的 Request Headers 有 <code>Authorization: Bearer ...</code>；后端终端出现对应的 <code>GET /items 200 ...ms</code>。</li>
+  <li>刷新浏览器仍保持登录并重新拉取当前列表；手删 token 后刷新会被踢回登录页。</li>
+</ol>
+<p>最后在前端终端另开窗口执行 <code>pnpm build</code>。构建通过只代表能编译，上面 5 条浏览器验收仍要逐条过。</p>
+
+<h2>卡住时先看哪一站</h2>
+<ul>
+  <li><strong>页面空白</strong>：先看 Console，常见是 <code>ref</code>、<code>onMounted</code>、<code>http</code> 或 <code>ElMessage</code> 没导入。</li>
+  <li><strong>404</strong>：检查是否绕过 <code>http</code> 实例、是否漏了 <code>/api</code>，以及 Vite 代理有没有去掉前缀。</li>
+  <li><strong>401</strong>：检查 localStorage token 和 Request Headers；不要先把鉴权代码删掉。</li>
+  <li><strong>422</strong>：看 Response 的 <code>detail</code>，对照参数名、页码和 <code>page_size ≤ 100</code>。</li>
+  <li><strong>有请求但表格不变</strong>：打印响应结构，重点检查是否多写了 <code>.data</code>，以及是否把数据赋给了模板真正绑定的 ref。</li>
+</ul>
+
+<h2 class="sources">一手参考</h2>
+<ul>
+  <li><a href="https://element-plus.org/zh-CN/component/table.html">Element Plus：Table</a>（<code>:data</code>、列与默认插槽）</li>
+  <li><a href="https://element-plus.org/zh-CN/component/pagination.html">Element Plus：Pagination</a>（双向绑定、<code>total</code>、<code>change</code>）</li>
+  <li><a href="https://axios-http.com/zh/docs/req_config">axios：请求配置</a>（<code>params</code>）和 <a href="https://cn.vuejs.org/api/composition-api-lifecycle.html#onmounted">Vue：onMounted</a></li>
+</ul>
+
+<h2 class="next">完成后</h2>
+<p>把 <code>projects/repopal/admin/src/views/Items.vue</code> 和上面 5 条验收结果发我 review。我按「真 bug → 修改与注释 → 后果」检查，通过后进入 <a href="0017-day5-crud-review.html">Day 5B：新增、编辑、删除与总复盘</a>。</p>
+
+<div class="ask"><p><strong>任何一步不符合预期都可以直接问。</strong>把页面现象、Network 状态和报错最后三行一起发来，不用只贴一句“跑不通”。</p></div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 冲刺 Day 5A（全局第 16 课）· 工作区：my-learning</footer>
+</body>
+</html>

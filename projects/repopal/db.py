@@ -45,7 +45,9 @@ def init_db():
             # 用户表：username 唯一；password_hash 存 "盐$hash"，绝不存明文
             cur.execute("CREATE TABLE IF NOT EXISTS users (id INT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(50) NOT NULL UNIQUE, password_hash VARCHAR(255) NOT NULL, created_at DATETIME NOT NULL)")
             # 登录态表：一次成功登录插一行；token 是随机字符串，user_id 指向 users.id
-            cur.execute("CREATE TABLE IF NOT EXISTS tokens (token VARCHAR(128) PRIMARY KEY, user_id INT NOT NULL, created_at DATETIME NOT NULL)")
+            # expires_at 是过期时间；CREATE TABLE IF NOT EXISTS 不会给已有旧表加列，
+            # 旧库需要人工迁移 ALTER TABLE（本次已迁移并回填），新库由这里的建表语句直接带上
+            cur.execute("CREATE TABLE IF NOT EXISTS tokens (token VARCHAR(128) PRIMARY KEY, user_id INT NOT NULL, created_at DATETIME NOT NULL, expires_at DATETIME NOT NULL)")
 
             # seed 管理员：先查 admin 在不在；已有就跳过，重启不会撞 UNIQUE
             cur.execute("SELECT id FROM users WHERE username = %s",("admin",))

@@ -1,0 +1,120 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>阶段 1.5 · Day 6 · Block 1 · Token 生命周期</title>
+<link rel="stylesheet" href="../assets/lesson.css">
+</head>
+<body>
+
+<h1>Block 1：让退出真正退出，让 token 会过期</h1>
+<p class="meta">Day 6 · 2 小时生产补强 · 约 45 分钟 · 目标：服务端可注销 token，过期 token 返回 401，前端退出先调用注销接口</p>
+
+<p class="lede">现在的“退出登录”只是把浏览器里的 token 删掉，<strong>服务端那行 token 还在，而且永远有效</strong>。这一块补上两个基本能力：退出时由服务端删除当前 token；token 超过 24 小时自动失效。项目代码仍由你借助 AI 写，按下面的需求和验收自查。</p>
+
+<div class="callout"><strong>开始前 15 分钟收尾</strong>：在 <code>projects/repopal/README.md</code> 写清启动命令和测试账号；把 3 个还说不清的问题记下来；更新 <code>SPRINT.md</code> 打卡。之后的 45 分钟只做本课，不顺手改注册或权限。</div>
+
+<h2>本次范围</h2>
+<ol>
+  <li><strong>加过期时间</strong>：<code>tokens</code> 表新增 <code>expires_at</code>；登录时写入当前时间 + 24 小时；<code>get_current_user</code> 查 token 后校验未过期，过期或缺失返回 401。</li>
+  <li><strong>清过期记录</strong>：登录时删除已过期的 token 行，避免表无限增长；只清过期记录，不误删其他仍有效的设备 token。</li>
+  <li><strong>服务端注销接口</strong>：新增需要 Bearer token 的 <code>POST /logout</code>，删除当前请求对应的那一行 token，返回 200；无 token、假 token、过期 token 仍返回 401。</li>
+  <li><strong>前端退出</strong>：点击退出先调用 <code>POST /api/logout</code>；无论接口成功、失败或返回 401，最后都要清掉 localStorage 的 <code>token</code>/<code>username</code> 并跳到登录页。</li>
+  <li><strong>同步表结构</strong>：更新 <code>init_db()</code> 的建表语句；现有数据库表不会自动变，要执行一次迁移。</li>
+</ol>
+
+<h2>先迁移现有表</h2>
+<p><code>CREATE TABLE IF NOT EXISTS</code> 只在表不存在时生效，<strong>不会给已有 <code>tokens</code> 表加列</strong>。先看当前结构，再执行迁移；一种稳妥做法是先允许 NULL、回填已有 token、由代码把 NULL 当过期处理（也可以回填后再改为 NOT NULL）。全新初始化的 <code>CREATE TABLE</code> 应直接包含 <code>expires_at DATETIME NOT NULL</code>。</p>
+<pre><code># 在 projects/repopal 下，Git Bash
+docker compose exec -T mysql mysql -uroot -proot123 repopal -e "SHOW COLUMNS FROM tokens;"
+
+# 迁移示例：先加列，再把旧 token 的过期时间回填为 created_at + 24 小时
+docker compose exec -T mysql mysql -uroot -proot123 repopal -e "
+ALTER TABLE tokens ADD COLUMN expires_at DATETIME NULL;
+UPDATE tokens SET expires_at = DATE_ADD(created_at, INTERVAL 24 HOUR) WHERE expires_at IS NULL;
+"
+
+# 再查一次，应能看到 expires_at
+docker compose exec -T mysql mysql -uroot -proot123 repopal -e "SELECT token, created_at, expires_at FROM tokens ORDER BY created_at DESC LIMIT 5;"</code></pre>
+<p>如果已有 <code>tokens</code> 表里已经有 <code>expires_at</code>，不要重复执行 <code>ADD COLUMN</code>。迁移前先确认表结构。</p>
+
+<h2>关键写法与坑</h2>
+
+<h3>1. 时钟只能选一套</h3>
+<p>现有代码用 Python 的 <code>datetime.now()</code> 写本地时间，MySQL 容器里的 <code>NOW()</code> 可能是 UTC，两者混用会相差 8 小时，导致 token 提前失效或过很久才失效。<strong>要么统一用 Python <code>datetime.now()</code> 写入并比较，要么全部改成 UTC，但不要一边用 Python <code>now()</code> 写入、一边用 MySQL <code>NOW()</code> 判断。</strong>从数据库读出的 <code>expires_at</code> 可能是 <code>datetime</code> 对象，也可能是字符串，比较前统一类型。</p>
+
+<h3>2. 过期和 NULL 都不能放行</h3>
+<p>迁移后旧记录可能有 <code>expires_at IS NULL</code>。如果直接拿 <code>None</code> 和当前时间比较会抛 <code>TypeError</code>（接口变 500），如果漏掉判断又会把旧 token 永久放行。把“NULL 或已过期”一律视为失效，返回 401。写操作（注销、清理、登录插入）都别忘了 <code>commit()</code>。</p>
+
+<h3>3. 注销接口不要改坏 <code>/me</code></h3>
+<p><code>POST /logout</code> 需要知道当前请求的原始 token 字符串来删除对应行。不要为了省事把 token 塞进 <code>get_current_user</code> 的返回值——<code>GET /me</code> 会直接 <code>return user</code>，可能把 token 暴露给前端。可以在 logout 路由里单独依赖 <code>bearer</code> 或另写一个只给内部用的依赖；同时保证无 token、假 token、过期 token 都先被 401 拦下。token 只从 <code>Authorization: Bearer ...</code> 读，不接受 query/body 传 token，服务端也不记录 token 明文日志。</p>
+
+<h3>4. 前端退出必须兜底</h3>
+<p>退出回调改成 <code>async</code>，调用 <code>await http.post('/logout')</code>，并用 <code>try/finally</code> 包住：即使后端没起、网络断开或 token 已过期，也要在 <code>finally</code> 清 localStorage 并 <code>router.replace('/login')</code>。不要因为注销接口失败就把用户困在当前页。注意：<code>http.js</code> 遇到非登录页 401 会清登录态并跳登录页，这是预期的。</p>
+
+<h3>5. 清理范围和验收数据</h3>
+<p>登录时只 <code>DELETE FROM tokens WHERE expires_at &lt;= 当前时间</code>，不要顺手删掉该用户其他未过期的 token，否则多设备会互相踢下线。收尾测试时不要修改或删除 <code>items</code> 表数据；测试产生的 token 可以正常注销或等清理。</p>
+
+<h2>验收命令（全部对上才算过）</h2>
+<p>重启后端后，在另一个 Git Bash 窗口执行。把 <code>BASE</code> 和命令放在一起执行，避免变量丢失。</p>
+<pre><code>BASE=http://127.0.0.1:8000
+
+# 1) 登录拿 token1，/me 应为 200
+TOKEN=$(curl -s -X POST $BASE/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | \
+  node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).token))")
+curl -s -o /dev/null -w "me_before_logout=%{http_code}\n" -H "Authorization: Bearer $TOKEN" $BASE/me
+
+# 2) 注销应 200；同一个 token 再调 /me 应 401
+curl -s -o /dev/null -w "logout=%{http_code}\n" -X POST -H "Authorization: Bearer $TOKEN" $BASE/logout
+curl -s -o /dev/null -w "me_after_logout=%{http_code}\n" -H "Authorization: Bearer $TOKEN" $BASE/me
+
+# 3) 重新登录，手工把这个 token 改成已过期，再调 /me 应 401
+TOKEN=$(curl -s -X POST $BASE/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | \
+  node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).token))")
+docker compose exec -T mysql mysql -uroot -proot123 repopal -e \
+  "UPDATE tokens SET expires_at = '2000-01-01 00:00:00' WHERE token = '$TOKEN';"
+curl -s -o /dev/null -w "me_expired=%{http_code}\n" -H "Authorization: Bearer $TOKEN" $BASE/me
+
+# 4) 再次登录应清掉上一条过期记录；当前新 token 仍可用（200）
+TOKEN2=$(curl -s -X POST $BASE/login -H "Content-Type: application/json" \
+  -d '{"username":"admin","password":"admin123"}' | \
+  node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>console.log(JSON.parse(s).token))")
+curl -s -o /dev/null -w "me_new_token=%{http_code}\n" -H "Authorization: Bearer $TOKEN2" $BASE/me
+docker compose exec -T mysql mysql -uroot -proot123 repopal -N -e \
+  "SELECT COUNT(*) AS expired_left FROM tokens WHERE expires_at &lt;= NOW();"</code></pre>
+<p>预期：<code>me_before_logout=200</code>、<code>logout=200</code>、<code>me_after_logout=401</code>、<code>me_expired=401</code>、<code>me_new_token=200</code>、<code>expired_left=0</code>。</p>
+
+<h2>浏览器验收</h2>
+<ol>
+  <li>用 <code>admin / admin123</code> 登录后，DevTools Application 里保存 token；Network 里每一次列表请求仍带 Bearer。</li>
+  <li>点「退出登录」：Network 出现 <code>POST http://localhost:5173/api/logout</code> 且状态 200；localStorage 的 <code>token</code> 和 <code>username</code> 被清空；回到 <code>/login</code>。</li>
+  <li>退出前复制旧 token，退出后执行 <code>curl -H "Authorization: Bearer 旧token" http://127.0.0.1:8000/me</code> 应返回 401。</li>
+  <li>连续重启 uvicorn 两次无报错；<code>SHOW COLUMNS FROM tokens;</code> 能看到 <code>expires_at</code>；items 页面搜索/翻页/编辑仍正常。</li>
+</ol>
+
+<h2>卡住时按链路定位</h2>
+<ul>
+  <li><strong>Unknown column 'expires_at'</strong>：只改了 <code>init_db</code> 的建表语句，没迁移现有表。</li>
+  <li><strong>登录 500</strong>：多半是 <code>expires_at</code> 为 NULL / 类型不一致，或 INSERT 列数与参数个数不一致；看 uvicorn traceback 最后三行。</li>
+  <li><strong>注销后旧 token 仍 200</strong>：检查 logout 是否真的执行 DELETE + <code>commit()</code>，以及删的是 Header 里的 token 而不是 body/旧变量。</li>
+  <li><strong>退出按钮没反应/卡住</strong>：检查 <code>logout</code> 是否 async、是否 await 请求，清本地逻辑是否放在 <code>finally</code>。</li>
+</ul>
+
+<h2 class="sources">一手参考</h2>
+<ul>
+  <li><a href="https://cheatsheetseries.owasp.org/cheatsheets/Session_Management_Cheat_Sheet.html">OWASP Session Management Cheat Sheet</a>（会话过期与注销原则）</li>
+  <li><a href="https://fastapi.tiangolo.com/zh/reference/security/">FastAPI Security 参考</a>（<code>HTTPBearer</code> 与依赖）</li>
+  <li><a href="https://dev.mysql.com/doc/refman/8.4/en/alter-table.html">MySQL 8.4：ALTER TABLE</a>（已有表加列的迁移）</li>
+</ul>
+
+<h2 class="next">跑通后</h2>
+<p>把改动的文件、迁移后 <code>SHOW COLUMNS</code> 结果、<code>/me</code> 验收输出、退出时 Network 截图/状态发我 review。通过后进入下一课：<strong>敏感配置与暴露面</strong>（环境变量、<code>.env</code>、生产关闭 <code>/docs</code>）。</p>
+
+<div class="ask"><p><strong>卡住就把报错最后三行和当前命令发我</strong>，我按链路定位；不要跳过验收直接进下一块。</p></div>
+
+<footer>后端 + Agent 实战 · 阶段 1.5 Day 6 Block 1（全局第 18 课）· 工作区：my-learning</footer>
+</body>
+</html>
